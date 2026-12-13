@@ -98,6 +98,7 @@ const I = {
   pencil: '<path d="M4 20h4.2L19.4 8.8a2.1 2.1 0 0 0-3-3L5.2 17z" stroke-width="1.9"/><path d="m14.2 7.8 3 3" stroke-width="1.9"/>',
   speed: '<circle cx="12" cy="13.5" r="7.5" stroke-width="1.9"/><path d="m12 13.5 3.8-3.8M9.5 2.8h5" stroke-width="1.9"/>',
   panel: '<rect x="3" y="4.5" width="18" height="15" rx="2.5" stroke-width="1.9"/><path d="M9.5 4.5v15" stroke-width="1.9"/>',
+  eyeOff: '<path d="M4.5 4.5l15 15" stroke-width="1.9"/><path d="M9.9 5.6A9.6 9.6 0 0 1 12 5.2c5 0 8.7 4.6 9.8 6.8a12.6 12.6 0 0 1-2.6 3.4M6.1 7.5A12.2 12.2 0 0 0 2.2 12c1.1 2.2 4.8 6.8 9.8 6.8 1.5 0 2.9-.4 4.1-1" stroke-width="1.9"/><path d="M9.9 9.9a2.2 2.2 0 0 0 3.1 3.1" stroke-width="1.9"/>',
   expand: '<path d="M14.5 3.5h6v6M9.5 20.5h-6v-6M20.5 3.5 13 11M3.5 20.5 11 13" stroke-width="1.9"/>',
 };
 const icon = (name, size = 24) =>
@@ -238,6 +239,7 @@ const state = {
   history: [], // {track, plays, lastAt}
   downloads: [],
   playCounts: {}, listenSeconds: 0, playStats: {}, shuffleOrder: null,
+  exclusions: {}, hiddenSections: [], episodeProgress: {},
   reco: null, fwdStack: [],
   recentSearches: [],
   queue: [], queueIndex: -1, queueLabel: '', current: null, currentSource: '',
@@ -284,6 +286,9 @@ try {
     }
     state.playCounts = saved.playCounts || {};
     state.listenSeconds = saved.listenSeconds || 0;
+    state.exclusions = saved.exclusions || {};
+    state.hiddenSections = saved.hiddenSections || [];
+    state.episodeProgress = saved.episodeProgress || {};
     state.playStats = saved.playStats || {};
     if (!Object.keys(state.playStats).length && state.history.length) {
       // Migrate pre-stats history: assume ~1 min listened per recorded play.
@@ -312,6 +317,7 @@ function save() {
         playlists: state.playlists, history: state.history.slice(0, 150),
         downloads: state.downloads.slice(0, 100), playCounts: state.playCounts,
         playStats: Object.fromEntries(Object.entries(state.playStats).sort((a, b) => (b[1].lastAt || 0) - (a[1].lastAt || 0)).slice(0, 300)),
+        exclusions: state.exclusions, hiddenSections: state.hiddenSections, episodeProgress: state.episodeProgress,
         listenSeconds: Math.floor(state.listenSeconds), recentSearches: state.recentSearches.slice(0, 20),
         shuffle: state.shuffle, repeat: state.repeat,
         queue: state.queue.map(({ localUrl, ...t }) => t), queueIndex: state.queueIndex,
@@ -438,6 +444,7 @@ function recordPlay(track) {
   st.track = track;
   st.plays = state.playCounts[track.id];
   st.lastAt = Date.now();
+  if (state.currentSource) st.source = state.currentSource;
   state.playStats[track.id] = st;
   save();
 }
@@ -611,6 +618,7 @@ async function loadCurrent(autoplay) {
   state.retried = false;
   state.lyrics = { trackId: track.id, lines: [], plain: null, synced: false };
   audio.src = streamSrc(track);
+  if (track.podcast && state.episodeProgress[track.id] > 10) state.seekOnLoad = state.episodeProgress[track.id];
   audio.playbackRate = state.settings.rate;
   try { audio.preservesPitch = !state.settings.pitchBend; } catch { /* noop */ }
   if (state.settings.eqOn) ensureEqGraph();
@@ -921,7 +929,7 @@ function trackRowHTML(track, idx, list = 'view', { grouped = true, showDuration 
       <div class="tt">${isCur && !audio.paused ? '<span class="eq-bars"><i></i><i></i><i></i></span>' : ''}${esc(track.title)}</div>
       <div class="ts">${artistLinksHTML(track)}${track.album?.name ? ` • ${esc(track.album.name)}` : ''}</div>
     </div>
-    ${showDuration ? `<span class="dur">${fmtTime(track.durationSec)}</span>` : ''}
+    ${showDuration && track.durationSec != null ? `<span class="dur">${fmtTime(track.durationSec)}</span>` : ''}
     <button class="icon-btn more" data-action="track-menu" data-list="${list}" data-idx="${idx}" aria-label="More options">${icon('moreVert', 20)}</button>
   </div>`;
 }
@@ -1028,6 +1036,10 @@ function renderScreen(restoreScroll = false) {
     history: renderHistory, downloads: renderDownloads,
     settings: renderSettings, appearance: renderAppearance, audio: renderAudioSettings,
     autoeq: renderAutoEQ,
+    genres: renderGenres, genre: () => renderGenreDetail(state.screen.param),
+    newreleases: renderNewReleases, podcasts: renderPodcasts,
+    statsdetail: renderStatsDetail, homesections: renderHomeSections,
+    excluded: renderExcluded, storage: renderStorage,
   };
   (renderers[state.screen.name] || renderFeed)();
   syncChrome();
@@ -1065,13 +1077,14 @@ async function loadFeed(chip) {
 async function loadRecommendations() {
   try {
     const stats = Object.values(state.playStats).filter((s) => s.track).map((s) => ({
-      id: s.id, track: s.track, playMs: s.playMs || 0, plays: s.plays || 0, skips: s.skips || 0, lastAt: s.lastAt || 0,
+      id: s.id, track: s.track, playMs: s.playMs || 0, plays: s.plays || 0, skips: s.skips || 0, lastAt: s.lastAt || 0, source: s.source || '',
     }));
     const liked = state.likedOrder.map((id) => state.liked[id]).filter(Boolean);
+    const playlistIds = [...new Set(state.playlists.flatMap((p) => p.tracks.map((t) => t.id)))];
     const res = await fetch('/api/recommend', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stats, liked }),
+      body: JSON.stringify({ stats, liked, exclusions: Object.keys(state.exclusions), recentSearches: state.recentSearches, playlistIds }),
     });
     if (!res.ok) throw new Error('recommend failed');
     const data = await res.json();
@@ -1102,6 +1115,7 @@ async function renderFeed() {
   const body = $('#feedBody');
   if (!body) return;
   const sections = data.sections || [];
+  const visibleSections = sections.filter((s) => !shelfHiddenByTitle(s.title));
   if (state.feedChip) {
     body.innerHTML = sections.length
       ? sections.map((s, i) => shelfSectionHTML(s, quickPicks, i, sections.length)).join('')
@@ -1118,8 +1132,8 @@ async function renderFeed() {
     { key: 'infinite', title: 'Infinite Radio', sub: 'Endless station', icon: 'allInclusive', grad: 'linear-gradient(135deg,var(--surface-variant),var(--on-surface-variant))', fg: 'var(--surface)', bg: 'var(--surface-variant)' },
   ];
   body.innerHTML = `
-    <div class="greeting"><h1>${esc(greetingForHour(new Date().getHours()))}</h1><div class="date">${esc(dateLabel())}</div></div>
-    <section class="radio-hero">
+    ${state.hiddenSections.includes('hero_greeting') ? '' : `<div class="greeting"><h1>${esc(greetingForHour(new Date().getHours()))}</h1><div class="date">${esc(dateLabel())}</div></div>`}
+    ${state.hiddenSections.includes('infinite_radio') ? '' : `<section class="radio-hero">`}
       ${heroArt ? `<img class="hero-art" src="${esc(hiResThumb(heroArt))}" alt="" onerror="this.remove()">` : ''}
       <div class="hero-grad"></div>
       <div class="hero-body">
@@ -1161,8 +1175,15 @@ async function renderFeed() {
       ${sectionHeadHTML('Discover New Music', { subtitle: 'Handpicked tracks matched to your taste' })}
       <div class="shelf-row">${reco.discover.map((t) => cardHTML({ kind: 'song', id: t.id, videoId: t.id, title: t.title, subtitle: t.artistText || '', thumbnail: t.thumbnail, badge: 'DISCOVER' })).join('')}</div>
     </section>` : ''}
-    ${sections.map((s, i) => shelfSectionHTML(s, quickPicks, i, sections.length)).join('')}
+    ${visibleSections.map((s, i) => shelfSectionHTML(s, quickPicks, i, visibleSections.length)).join('')}
     <div style="text-align:center;padding:18px;color:var(--on-surface-variant);font-size:12px">LastWave</div>`;
+  // Home-sections visibility (Settings → Home sections), applied post-render.
+  const secByTitle = (t) => [...document.querySelectorAll('#feedBody .section-title')].find((e) => e.textContent.trim() === t || e.textContent.trim().startsWith(t))?.closest('.feed-section');
+  if (state.hiddenSections.includes('quick_tiles')) secByTitle('Quick access')?.remove();
+  if (state.hiddenSections.includes('taste_strip')) secByTitle('My genres')?.remove();
+  if (state.hiddenSections.includes('quick_picks')) secByTitle('Quick picks')?.remove();
+  if (state.hiddenSections.includes('discover_new_music')) secByTitle('Discover New Music')?.remove();
+  if (state.hiddenSections.includes('because_you_listen_to')) secByTitle('Because you listen to')?.remove();
   finishFeedRender(quickPicks);
 }
 function chunkInto(arr, n) {
@@ -1213,7 +1234,13 @@ function shelfSectionHTML(section, quickPicks, idx, total) {
 async function openDiscoverScreen() {
   state.screenStack.push({ name: state.screen.name, param: state.screen.param });
   state.screen = { name: 'discover', param: null };
-  mountScreen(`${headerHTML({ title: 'Discover', back: true })}<div id="discoverBody">${skeletonRows(6)}</div>`);
+  mountScreen(`${headerHTML({ title: 'Discover', back: true })}
+    <div style="display:flex;gap:10px;padding:10px 20px 4px;flex-wrap:wrap">
+      <button class="btn-tonal" data-action="open-genres">${icon('musicNote', 17)} Genres</button>
+      <button class="btn-tonal" data-action="open-newreleases">${icon('autoAwesome', 17)} New releases</button>
+      <button class="btn-tonal" data-action="open-podcasts">${icon('mic', 17)} Podcasts</button>
+    </div>
+    <div id="discoverBody">${skeletonRows(6)}</div>`);
   syncChrome();
   try {
     const d = await api('/api/explore');
@@ -1241,7 +1268,7 @@ function renderStats() {
     <div class="stats-card">
       <div class="stats-inner">
         <div class="mid"><div class="stats-num" id="statsPlaysNum">0</div><div class="stats-label">Plays</div></div>
-        <button class="stats-arrow" data-action="open-discover" aria-label="Genres">${icon('arrowForward', 22)}</button>
+        <button class="stats-arrow" data-action="open-genres" aria-label="Genres">${icon('arrowForward', 22)}</button>
       </div>
       <div class="stat-pills">
         <div class="stat-pill"><div class="v">${formatCount(agg.tracks)}</div><div class="l">Tracks</div></div>
@@ -1249,6 +1276,7 @@ function renderStats() {
         <div class="stat-pill"><div class="v">${formatCount(agg.albums)}</div><div class="l">Albums</div></div>
       </div>
     </div>
+    <div style="padding:14px 16px 0"><button class="btn-tonal" data-action="open-statsdetail">${icon('leaderboard', 17)} Listening stats</button></div>
     <div class="mix-card">
       <div class="mix-head"><span class="mt">List</span>
         <button class="sort-pill" data-action="stats-sort">${esc(state.statsSort)} ${icon('chevD', 16)}</button>
@@ -1427,7 +1455,8 @@ function renderSearch() {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') executeSearch(input.value.trim());
   });
-  if (!q) renderSearchHome();
+  if (!q && state.search.tab === 'Podcasts') runSearchTab();
+  else if (!q) renderSearchHome();
   else if (state.search.results) renderSearchResults();
   else executeSearch(q, false);
 }
@@ -1468,15 +1497,18 @@ async function executeSearch(q, record = true) {
 }
 async function runSearchTab() {
   const { q, tab } = state.search;
-  if (!q) return;
   const body = $('#searchBody');
   try {
     if (tab === 'Podcasts') {
-      state.search.results = [];
+      const episodes = q
+        ? (await api(`/api/search?q=${encodeURIComponent(q)}&type=podcast`)).items || []
+        : (await api('/api/podcasts/popular')).episodes || [];
+      state.search.results = episodes;
       state.search.topResult = null;
-      renderSearchResults();
+      if (state.screen.name === 'search') renderSearchResults();
       return;
     }
+    if (!q) return;
     if (tab === 'Local') {
       const pool = [
         ...state.likedOrder.map((id) => state.liked[id]).filter(Boolean),
@@ -1513,16 +1545,16 @@ function renderSearchResults() {
     state.viewTracks = [];
     return;
   }
-  if (tab === 'Tracks' || tab === 'Local') {
+  if (tab === 'Tracks' || tab === 'Local' || tab === 'Podcasts') {
     state.viewTracks = results;
     body.innerHTML = `
-      ${topResult ? `
+      ${topResult && tab !== 'Podcasts' ? `
       <div class="top-result" data-action="play-top-result">
         <img src="${esc(topResult.thumbnail || 'icon.svg')}" alt="" onerror="this.onerror=null;this.src='icon.svg'">
         <div style="flex:1;min-width:0"><div class="top-badge">Top result</div><div class="top-title">${esc(topResult.title)}</div><div class="top-sub">${esc(topResult.artistText || '')}</div></div>
         ${icon('chevR', 20)}
       </div>` : ''}
-      <div class="section-head" style="margin-top:14px"><div class="titles"><div class="section-title" style="font-size:17px">Songs</div></div>
+      <div class="section-head" style="margin-top:14px"><div class="titles"><div class="section-title" style="font-size:17px">${tab === 'Podcasts' ? 'Episodes' : 'Songs'}</div></div>
         <button class="section-action plain" data-action="search-shuffle" aria-label="Shuffle">${icon('shuffle', 18)}</button></div>
       <div style="padding-top:6px">${results.map((t, i) => trackRowHTML(t, i, 'view')).join('')}</div>`;
   } else {
@@ -1665,6 +1697,236 @@ function renderDownloads() {
       : emptyStateHTML('download', 'No downloads yet', 'Download any song from its menu — a synced .lrc file is saved alongside when available.')}`);
 }
 
+/* ─────────────────────────── Genres / Podcasts / Stats detail / Home sections ─────────────────────────── */
+const GENRES = [
+  ['Pop', 199], ['Rock', 4], ['Hip-Hop', 268], ['R&B', 318], ['EDM', 186], ['Dance', 158],
+  ['Jazz', 36], ['Classical', 48], ['Lo-fi', 96], ['Indie', 262], ['Metal', 0], ['Country', 32],
+  ['Latin', 14], ['K-Pop', 322], ['Bollywood', 340], ['Punjabi', 24], ['Soul', 28], ['Funk', 44],
+  ['Blues', 210], ['Ambient', 174], ['Chill', 160], ['Workout', 356], ['Party', 292], ['Romance', 330],
+  ['Focus', 220], ['Sleep', 240],
+];
+const GENRE_KEYWORDS = {
+  'Hip-Hop': ['hip hop', 'rap', 'trap'], 'EDM': ['electronic', 'edm', 'dj '], 'Lo-fi': ['lofi', 'lo-fi', 'chillhop'],
+  'K-Pop': ['k-pop', 'kpop', 'bts', 'blackpink'], 'R&B': ['r&b', 'rnb'], 'Bollywood': ['bollywood', 'hindi', 'indian'],
+  'Punjabi': ['punjabi'], 'Chill': ['chill', 'acoustic', 'mellow'], 'Workout': ['workout', 'gym'],
+};
+function genrePlays(genre) {
+  const words = [genre.toLowerCase(), ...(GENRE_KEYWORDS[genre] || [])];
+  let total = 0, matched = 0;
+  for (const s of Object.values(state.playStats)) {
+    const plays = s.plays || 0;
+    total += plays;
+    const hay = `${s.track?.title || ''} ${s.track?.artistText || ''} ${s.track?.album?.name || ''}`.toLowerCase();
+    if (words.some((w) => hay.includes(w))) matched += plays;
+  }
+  if (!total) return 0;
+  return Math.round((matched / total) * 100);
+}
+function renderGenres() {
+  mountScreen(`
+    ${headerHTML({ title: 'Genres', back: true })}
+    <div style="height:8px"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;padding:0 4px">
+      ${GENRES.map(([g, hue]) => {
+        const pct = genrePlays(g);
+        return `<button class="q-tile" style="width:100%;text-align:left;background:linear-gradient(135deg,hsl(${hue} 55% 32%),hsl(${(hue + 40) % 360} 60% 22%))" data-action="open-genre" data-genre="${esc(g)}">
+          <span style="display:block;font-size:19px;font-weight:800;color:#fff">${esc(g)}</span>
+          <span style="display:block;font-size:12px;color:rgba(255,255,255,.75);margin-top:3px">${pct ? pct + '% of your plays' : 'Explore this genre'}</span>
+        </button>`;
+      }).join('')}
+    </div>`);
+}
+async function renderGenreDetail(genre) {
+  mountScreen(`
+    ${headerHTML({ title: genre, back: true })}
+    <div style="padding:4px 4px 14px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn-primary" data-action="genre-start-mix" data-genre="${esc(genre)}">${icon('play', 18)} Start Mix</button>
+        <button class="btn-tonal" data-action="genre-discover" data-genre="${esc(genre)}">${icon('explore', 17)} Discover More</button>
+      </div>
+      <div id="genreBody" style="margin-top:16px">${skeletonRows(5)}</div>
+    </div>`);
+  try {
+    const d = await api(`/api/search?q=${encodeURIComponent(genre + ' songs')}&type=song`);
+    state.viewTracks = (d.items || []).filter((i) => i.kind === 'track').slice(0, 25);
+    const b = $('#genreBody');
+    if (b && state.screen.name === 'genre') {
+      b.innerHTML = state.viewTracks.length
+        ? state.viewTracks.map((t, i) => trackRowHTML(t, i, 'view', { showDuration: true })).join('')
+        : emptyStateHTML('musicNote', 'No tracks found', `Nothing found for ${esc(genre)} yet.`);
+      markPlayingRows();
+    }
+  } catch (e) {
+    const b = $('#genreBody');
+    if (b) b.innerHTML = errorBoxHTML(e, 'retry-screen');
+  }
+}
+async function renderNewReleases() {
+  mountScreen(`${headerHTML({ title: 'New releases', back: true })}<div id="nrBody">${skeletonRows(6)}</div>`);
+  try {
+    const [ex, sr] = await Promise.all([
+      api('/api/explore').catch(() => null),
+      api(`/api/search?q=${encodeURIComponent('new releases')}&type=album`).catch(() => null),
+    ]);
+    const b = $('#nrBody');
+    if (!b || state.screen.name !== 'newreleases') return;
+    const fromExplore = (ex?.sections || []).find((s) => /new albums|new releases/i.test(s.title || ''));
+    const cards = fromExplore?.items?.length ? fromExplore.items : (sr?.items || []);
+    const tracks = (sr?.items || []).filter((i) => i.kind === 'track');
+    b.innerHTML = `
+      ${cards.length ? `<div class="section-head"><div class="titles"><div class="section-title" style="font-size:17px">Albums &amp; singles</div></div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:14px;padding:0 4px">${cards.map(cardHTML).join('')}</div>` : ''}
+      ${tracks.length ? `<div class="section-head" style="margin-top:18px"><div class="titles"><div class="section-title" style="font-size:17px">Fresh tracks</div></div></div>
+      <div>${tracks.slice(0, 15).map((t, i) => trackRowHTML(t, i, 'view', { showDuration: true })).join('')}</div>` : ''}
+      ${!cards.length && !tracks.length ? emptyStateHTML('autoAwesome', 'Nothing new right now', 'Check back soon for fresh drops.') : ''}`;
+    state.viewTracks = tracks;
+    markPlayingRows();
+  } catch (e) {
+    const b = $('#nrBody');
+    if (b) b.innerHTML = errorBoxHTML(e, 'retry-screen');
+  }
+}
+async function renderPodcasts() {
+  mountScreen(`
+    ${headerHTML({ title: 'Podcasts', back: true })}
+    <div class="search-field-wrap"><div class="search-field">
+      ${icon('search', 20)}
+      <input id="podcastSearch" type="search" placeholder="Search podcast episodes…" autocomplete="off">
+    </div></div>
+    <div id="podcastBody" style="padding-top:14px">${skeletonRows(6)}</div>`);
+  const showEpisodes = async (q) => {
+    const body = $('#podcastBody');
+    if (!body) return;
+    body.innerHTML = skeletonRows(6);
+    try {
+      let episodes = [];
+      if (q) {
+        const d = await api(`/api/search?q=${encodeURIComponent(q)}&type=podcast`);
+        episodes = d.items || [];
+      } else {
+        const d = await api('/api/podcasts/popular');
+        episodes = d.episodes || [];
+      }
+      state.viewTracks = episodes;
+      if (state.screen.name !== 'podcasts') return;
+      body.innerHTML = episodes.length
+        ? `<div class="section-head"><div class="titles"><div class="section-title" style="font-size:17px">${q ? 'Episodes' : 'Popular episodes'}</div></div></div>
+           <div>${episodes.map((t, i) => trackRowHTML(t, i, 'view', { showDuration: true })).join('')}</div>`
+        : emptyStateHTML('mic', 'No episodes found', q ? `Nothing found for "${esc(q)}". Try another search.` : 'Popular episodes are unavailable right now.');
+      markPlayingRows();
+    } catch (e) {
+      if (body) body.innerHTML = errorBoxHTML(e, 'retry-screen');
+    }
+  };
+  $('#podcastSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') showEpisodes(e.target.value.trim()); });
+  showEpisodes('');
+}
+function renderStatsDetail() {
+  const agg = statsAggregates();
+  // last-14-days timeline from history lastAt, weighted by plays
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - (13 - i)); d.setHours(0, 0, 0, 0);
+    return { label: d.toLocaleDateString('en-US', { weekday: 'narrow' }), key: d.getTime(), plays: 0 };
+  });
+  for (const h of state.history) {
+    if (!h.lastAt) continue;
+    const day = new Date(h.lastAt); day.setHours(0, 0, 0, 0);
+    const slot = days.find((d) => d.key === day.getTime());
+    if (slot) slot.plays += h.plays || 1;
+  }
+  const maxDay = Math.max(1, ...days.map((d) => d.plays));
+  const hourCounts = Array(24).fill(0);
+  for (const h of state.history) if (h.lastAt) hourCounts[new Date(h.lastAt).getHours()] += h.plays || 1;
+  const peakHour = hourCounts.indexOf(Math.max(...hourCounts));
+  const hourLabel = (h) => `${String(((h + 11) % 12) + 1)} ${h < 12 ? 'AM' : 'PM'}`;
+  const topTracks = [...state.history].sort((a, b) => (b.plays || 0) - (a.plays || 0)).slice(0, 10);
+  state.viewTracks = state.history.map((h) => h.track);
+  mountScreen(`
+    ${headerHTML({ title: 'Listening stats', back: true })}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;padding:8px 4px 4px">
+      <div class="panel-card"><h3>Recorded time</h3><div class="stats-num" style="color:var(--on-surface)">${esc(fmtListenTime(state.listenSeconds))}</div><div class="desc">Time spent listening on this device</div></div>
+      <div class="panel-card"><h3>Plays</h3><div class="stats-num" style="color:var(--on-surface)">${formatCount(agg.plays)}</div><div class="desc">${formatCount(agg.tracks)} tracks • ${formatCount(agg.artists)} artists</div></div>
+      <div class="panel-card"><h3>Hourly rhythm</h3><div style="font-size:16px;font-weight:700;color:var(--on-surface)">Most listening around ${hourLabel(peakHour)}</div><div class="desc">Based on when you press play</div></div>
+    </div>
+    <div class="section-head" style="margin-top:18px"><div class="titles"><div class="section-title" style="font-size:17px">Timeline</div><div class="section-sub">Plays per day, last 14 days</div></div></div>
+    <div style="display:flex;align-items:flex-end;gap:6px;height:120px;padding:10px 18px 0">
+      ${days.map((d) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end">
+        <span style="font-size:10px;color:var(--on-surface-variant)">${d.plays || ''}</span>
+        <div style="width:100%;border-radius:8px 8px 4px 4px;background:var(--primary);height:${Math.max(3, (d.plays / maxDay) * 84)}px;opacity:${d.plays ? 1 : .25}"></div>
+        <span style="font-size:10px;color:var(--on-surface-variant)">${d.label}</span></div>`).join('')}
+    </div>
+    <div class="section-head" style="margin-top:16px"><div class="titles"><div class="section-title" style="font-size:17px">Top tracks</div></div></div>
+    <div>${topTracks.length ? topTracks.map((h, i) => trackRowHTML(h.track, state.viewTracks.findIndex((t) => t.id === h.track.id), 'view', { showDuration: true })).join('')
+      : emptyStateHTML('leaderboard', 'No plays yet', 'Your top tracks will appear here after you listen.')}</div>`);
+  markPlayingRows();
+}
+const HOME_SECTIONS = [
+  ['hero_greeting', 'Greeting header', 'Daily greeting and current date'],
+  ['infinite_radio', 'Infinite radio', 'Instant radio based on your taste'],
+  ['quick_tiles', 'Quick access', 'Shortcut tiles'],
+  ['taste_strip', 'My genres', 'Genre and mood quick radio'],
+  ['discover_new_music', 'Discover new music', 'Rotates fresh songs on refresh'],
+  ['quick_picks', 'Quick picks', 'Quick picks matched to your taste'],
+  ['because_you_listen_to', 'Because you listen to', 'Dynamic recommendation shelf'],
+  ['jump_back_in', 'Jump back in', 'Recently played — listen again'],
+  ['mixed_for_you', 'Mixes to explore', 'Endless artist radio mixes'],
+  ['albums_in_rotation', 'Albums for you', 'Album recommendations'],
+  ['trending_charts', 'Trending now', 'Top charts'],
+  ['new_releases', 'New releases', 'Fresh drops and albums'],
+  ['podcast_shelf', 'Podcasts', 'Popular podcast shows'],
+];
+function shelfHiddenByTitle(title) {
+  const t = (title || '').toLowerCase();
+  const map = { mixed_for_you: 'mix', trending_charts: 'chart', new_releases: 'new release', podcast_shelf: 'podcast' };
+  for (const [id, kw] of Object.entries(map)) {
+    if (state.hiddenSections.includes(id) && t.includes(kw)) return true;
+  }
+  if (state.hiddenSections.includes('albums_in_rotation') && /album/.test(t)) return true;
+  return false;
+}
+function renderHomeSections() {
+  mountScreen(`
+    ${headerHTML({ title: 'Home sections', back: true })}
+    <p style="padding:4px 20px 8px;color:var(--on-surface-variant);font-size:13.5px;line-height:1.6">Choose what shows on your Feed. Changes apply immediately.</p>
+    <div>${HOME_SECTIONS.map(([id, title, sub]) => `
+      <div class="set-row" style="cursor:default"><span class="ic">${icon('panel', 20)}</span>
+        <span class="texts"><span class="tt">${esc(title)}</span><br><span class="ts">${esc(sub)}</span></span>
+        <span class="trail"><label class="switch"><input type="checkbox" data-home-section="${id}" ${state.hiddenSections.includes(id) ? '' : 'checked'}><span class="tr"></span></label></span></div>`).join('')}</div>`);
+  $$('[data-home-section]').forEach((el) => el.addEventListener('change', () => {
+    const id = el.dataset.homeSection;
+    state.hiddenSections = el.checked
+      ? state.hiddenSections.filter((x) => x !== id)
+      : [...new Set([...state.hiddenSections, id])];
+    save();
+  }));
+}
+function renderExcluded() {
+  const tracks = Object.values(state.exclusions);
+  mountScreen(`
+    ${headerHTML({ title: 'Excluded songs', back: true })}
+    <p style="padding:4px 20px 8px;color:var(--on-surface-variant);font-size:13.5px;line-height:1.6">These tracks are left out of your recommendations. Remove one to bring it back.</p>
+    <div>${tracks.length ? tracks.map((t) => `
+      <div class="trow grouped">
+        <img class="art" src="${esc(t.thumbnail || 'icon.svg')}" alt="" onerror="this.onerror=null;this.src='icon.svg'">
+        <div class="texts"><div class="tt">${esc(t.title)}</div><div class="ts">${esc(t.artistText || '')}</div></div>
+        <button class="btn-tonal small" data-action="unexclude" data-id="${esc(t.id)}">Remove</button>
+      </div>`).join('')
+      : emptyStateHTML('eyeOff', 'Nothing excluded', 'Exclude a song from its menu and it will be listed here.')}</div>`);
+}
+function renderStorage() {
+  let lsSize = 0;
+  try { lsSize = (localStorage.getItem(LS_KEY) || '').length; } catch { /* ignore */ }
+  mountScreen(`
+    ${headerHTML({ title: 'Storage', back: true })}
+    <div style="height:10px"></div>
+    ${setRowHTML('download', 'Downloads', `${state.downloads.length} songs saved`, `${icon('chevR', 18)}`, 'open-downloads')}
+    ${setRowHTML('history', 'Listening history', `${state.history.length} tracks • ${formatCount(statsAggregates().plays)} plays`, `${icon('chevR', 18)}`, 'open-history')}
+    ${setRowHTML('eyeOff', 'Excluded songs', `${Object.keys(state.exclusions).length} songs`, `${icon('chevR', 18)}`, 'open-excluded')}
+    ${setRowHTML('info', 'App data on this device', `≈ ${Math.max(1, Math.round(lsSize / 1024))} KB (library, history, settings)`, '', 'noop')}
+    ${setRowHTML('history', 'Clear listening history', 'Stats and recommendations will reset', '', 'clear-history')}
+    <p style="padding:8px 20px;color:var(--on-surface-variant);font-size:12.5px;line-height:1.6">Stream URLs are resolved on demand and cached briefly; downloaded audio files live in the folder you chose when saving.</p>`);
+}
+
 /* ─────────────────────────── Settings + Audio ─────────────────────────── */
 function setRowHTML(ic, title, sub, trail, action, extra = '') {
   return `<button class="set-row" data-action="${action}" ${extra}>
@@ -1699,6 +1961,9 @@ function renderSettings() {
       <span class="trail">${switchHTML('setDlLyrics', s.downloadLyrics)}</span></div>
     ${setRowHTML('keyboard', 'Keyboard shortcuts', 'Full control without the mouse', `${icon('chevR', 18)}`, 'open-shortcuts')}
     <div class="settings-group-label">Library &amp; content</div>
+    ${setRowHTML('panel', 'Home sections', 'Choose what shows on your Feed', `${icon('chevR', 18)}`, 'open-homesections')}
+    ${setRowHTML('eyeOff', 'Excluded songs', `${Object.keys(state.exclusions).length} songs`, `${icon('chevR', 18)}`, 'open-excluded')}
+    ${setRowHTML('info', 'Storage', 'Downloads, history and app data', `${icon('chevR', 18)}`, 'open-storage')}
     ${setRowHTML('download', 'Downloads', `${state.downloads.length} songs`, `${icon('chevR', 18)}`, 'open-downloads')}
     ${setRowHTML('history', 'Clear history', 'Listening history on this device', '', 'clear-history')}
     <div class="settings-group-label">About</div>
@@ -1983,6 +2248,7 @@ function openTrackMenu(track, list = 'view', idx = -1) {
     ${track.artists?.[0]?.id ? sheetRow('person', 'Go to artist', 'ctx-open-artist') : ''}
     ${track.album?.id ? sheetRow('musicNote', 'Go to album', 'ctx-open-album') : ''}
     ${sheetRow('link', 'Copy YouTube link', 'ctx-copy-link')}
+    ${sheetRow('eyeOff', 'Exclude from recommendations', 'ctx-exclude')}
     ${list === 'queue' ? sheetRow('trash', 'Remove from queue', 'ctx-remove', '', true) : ''}
     ${list === 'localpl' ? sheetRow('trash', 'Remove from playlist', 'ctx-remove', '', true) : ''}`);
 }
@@ -2419,6 +2685,49 @@ document.addEventListener('click', async (e) => {
       case 'open-search': state.screenStack.push({ name: state.screen.name, param: state.screen.param }); state.screen = { name: 'search', param: null }; if (!state.search.q) state.search.results = null; renderScreen(true); break;
       case 'open-settings': state.screenStack.push({ name: state.screen.name, param: state.screen.param }); state.screen = { name: 'settings', param: null }; renderScreen(true); break;
       case 'open-downloads': showScreen('downloads'); break;
+      case 'open-genres': showScreen('genres'); break;
+      case 'open-genre': showScreen('genre', el.dataset.genre); break;
+      case 'genre-start-mix': {
+        const genre = el.dataset.genre;
+        try {
+          const d = await api(`/api/search?q=${encodeURIComponent(genre + ' songs')}&type=song`);
+          const tracks = (d.items || []).filter((i) => i.kind === 'track').slice(0, 25);
+          if (!tracks.length) { toast(`No ${genre} tracks found`, 'error'); break; }
+          await playQueueAt(tracks, 0, `${genre} Mix`, 'Genres');
+          const pl = { id: `pl_${Date.now()}`, name: `${genre[0].toUpperCase() + genre.slice(1)} Mix`, tracks };
+          state.playlists.unshift(pl);
+          save(); syncSidebar();
+          toast(`Playing ${genre} Mix — saved to your playlists`);
+        } catch (err) { toast(err.message, 'error'); }
+        break;
+      }
+      case 'genre-discover': {
+        const genre = el.dataset.genre;
+        const body = $('#genreBody');
+        if (body) body.innerHTML = skeletonRows(5);
+        try {
+          const d = await api(`/api/search?q=${encodeURIComponent(genre + ' songs')}&type=song`);
+          const tracks = [...(d.items || []).filter((i) => i.kind === 'track')];
+          for (let i = tracks.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [tracks[i], tracks[j]] = [tracks[j], tracks[i]]; }
+          state.viewTracks = tracks.slice(0, 30);
+          if (body) body.innerHTML = state.viewTracks.map((t, i) => trackRowHTML(t, i, 'view', { showDuration: true })).join('') || emptyStateHTML('musicNote', 'No tracks found', `Nothing fresh for ${esc(genre)} yet.`);
+          markPlayingRows();
+        } catch (err) { if (body) body.innerHTML = errorBoxHTML(err, 'retry-screen'); }
+        break;
+      }
+      case 'open-newreleases': showScreen('newreleases'); break;
+      case 'open-podcasts': showScreen('podcasts'); break;
+      case 'open-statsdetail': showScreen('statsdetail'); break;
+      case 'open-homesections': showScreen('homesections'); break;
+      case 'open-excluded': showScreen('excluded'); break;
+      case 'open-storage': showScreen('storage'); break;
+      case 'unexclude': {
+        delete state.exclusions[el.dataset.id];
+        save();
+        toast('Back in your recommendations');
+        renderExcluded();
+        break;
+      }
       case 'open-history': showScreen('history'); break;
       case 'open-liked': showScreen('liked'); break;
       case 'open-discover': await openDiscoverScreen(); break;
@@ -2442,7 +2751,8 @@ document.addEventListener('click', async (e) => {
           ${sheetRow('speed', `Speed • ${state.settings.rate}×`, 'open-speed')}
           ${t.artists?.[0]?.id ? sheetRow('person', 'Go to artist', 'open-artist-id', `data-id="${esc(t.artists[0].id)}"`) : ''}
           ${t.album?.id ? sheetRow('musicNote', 'Go to album', 'open-album-id', `data-id="${esc(t.album.id)}"`) : ''}
-          ${sheetRow('link', 'Copy YouTube link', 'ctx-copy-link')}`);
+          ${sheetRow('link', 'Copy YouTube link', 'ctx-copy-link')}
+    ${sheetRow('eyeOff', 'Exclude from recommendations', 'ctx-exclude')}`);
         ctxTrack = t;
         break;
       }
@@ -2795,6 +3105,15 @@ document.addEventListener('click', async (e) => {
       case 'ctx-download': closeSheet(); if (ctxTrack) await downloadTrack(ctxTrack); break;
       case 'ctx-open-artist': closeSheet(); if (ctxTrack?.artists?.[0]?.id) showScreen('artist', ctxTrack.artists[0].id); break;
       case 'ctx-open-album': closeSheet(); if (ctxTrack?.album?.id) showScreen('album', ctxTrack.album.id); break;
+      case 'ctx-exclude':
+        closeSheet();
+        if (ctxTrack) {
+          state.exclusions[ctxTrack.id] = ctxTrack;
+          save();
+          toast('Excluded from recommendations');
+          if (!playerEl.hidden) renderFullPlayer();
+        }
+        break;
       case 'ctx-copy-link': {
         closeSheet();
         try { await navigator.clipboard.writeText(`https://music.youtube.com/watch?v=${ctxTrack.id}`); toast('Link copied'); }
@@ -2926,6 +3245,7 @@ audio.addEventListener('timeupdate', () => {
     if (cur?.id && !String(cur.id).startsWith('local:')) {
       const st = state.playStats[cur.id];
       if (st) st.playMs = (st.playMs || 0) + dt * 1000;
+      if (cur.podcast) state.episodeProgress[cur.id] = audio.currentTime || 0;
     }
   }
   if (state.screen.name === 'stats') {
@@ -3096,7 +3416,7 @@ function initDesktopChrome() {
   set('#pbExpand', icon('expand', 18));
   set('#pbMute', icon('volume', 20));
   $$('#sideNav [data-nav]').forEach((b) => {
-    const ic = { feed: 'home', discover: 'explore', search: 'search', liked: 'heart', history: 'history', downloads: 'download', autoeq: 'tune', settings: 'gear' }[b.dataset.nav];
+    const ic = { feed: 'home', discover: 'explore', search: 'search', stats: 'leaderboard', liked: 'heart', history: 'history', downloads: 'download', podcasts: 'mic', autoeq: 'tune', settings: 'gear' }[b.dataset.nav];
     if (ic) b.insertAdjacentHTML('afterbegin', icon(ic, 20));
   });
   const shortcutsBtn = $('#sideNav [data-action="open-shortcuts"]');

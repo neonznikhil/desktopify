@@ -90,6 +90,26 @@ test('sessionize groups plays with >30min gaps', () => {
   assert.deepEqual(sessions[1].tracks.map((t) => t.id), ['3', '4']);
 });
 
+test('buildProfile honours blacklist, playlist bonus and feed-pick seeds', () => {
+  const a = T('a', 'Song A', 'Artist A');
+  const b = T('b', 'Song B', 'Artist B');
+  const c = T('c', 'Song C', 'Artist C');
+  const fillers = ['d', 'e', 'f', 'g', 'h'].map((id, i) => S(T(id, `Song ${id}`, `Artist ${id}`), { playMs: 800000 - i * 100000, plays: 8 - i }));
+  const stats = [
+    S(a, { playMs: 600000, plays: 10 }),
+    S(b, { playMs: 100000, plays: 2, source: 'Home' }),
+    S(c, { playMs: 900000, plays: 20 }),
+    ...fillers,
+  ];
+  const profile = rec.buildProfile(stats, [], { blacklist: new Set(['c']), playlistIds: new Set(['b']) });
+  assert.ok(!profile.seeds.some((s) => s.id === 'c'), 'blacklisted track is not a seed');
+  assert.ok(profile.seeds.some((s) => s.id === 'b' && s.feed), 'home-feed pick became a feed seed');
+  // playlist bonus: b outranks a despite fewer plays when only b is in a playlist... a has 2x playMs, so check score delta directly
+  const s1 = rec.scoreStats({ id: 'x', playMs: 10000, skips: 0 }, new Set(), new Set(), 'afternoon', new Set(['x']));
+  const s0 = rec.scoreStats({ id: 'x', playMs: 10000, skips: 0 }, new Set(), new Set(), 'afternoon', new Set());
+  assert.equal(s1 - s0, rec.PLAYLIST_BONUS);
+});
+
 test('isJunkTitle matches upstream keywords', () => {
   assert.equal(rec.isJunkTitle('Top 10 Karaoke Versions'), true);
   assert.equal(rec.isJunkTitle('Song (Slowed + Reverb)'), true);

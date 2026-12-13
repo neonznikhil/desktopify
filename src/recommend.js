@@ -34,14 +34,17 @@ function timeOfDayForHour(hour) {
   return 'night';
 }
 
-/** Mirror of LocalTasteSuggestionEngine.scoreStats(). */
-function scoreStats(stats, likedKeys, recentKeys, timeOfDay) {
+const PLAYLIST_BONUS = 2.0;
+
+/** Mirror of LocalTasteSuggestionEngine.scoreStats() (+ playlist-membership signal). */
+function scoreStats(stats, likedKeys, recentKeys, timeOfDay, playlistKeys = new Set()) {
   const isLiked = likedKeys.has(stats.id);
   const isRecent = recentKeys.has(stats.id);
   let score = (stats.playMs || 0) * PLAY_WEIGHT;
   score -= (stats.skips || 0) * SKIP_PENALTY;
   if (isLiked) score += LIKED_BONUS;
   if (isRecent) score += RECENCY_BONUS;
+  if (playlistKeys.has(stats.id)) score += PLAYLIST_BONUS;
   let hourBonus = 1.0;
   if (timeOfDay === 'morning' && isRecent) hourBonus = TIME_OF_DAY_BONUS;
   else if (timeOfDay === 'night' && isLiked) hourBonus = TIME_OF_DAY_BONUS;
@@ -57,16 +60,20 @@ const primaryArtist = (track) =>
  * stats entries: { id, track:{id,title,artistText,artists,album,thumbnail,durationSec},
  *                  playMs, plays, skips, lastAt }
  */
-function buildProfile(stats, likedTracks, now = Date.now()) {
+function buildProfile(stats, likedTracks, nowOrOpts = Date.now()) {
+  const opts = typeof nowOrOpts === 'number' ? { now: nowOrOpts } : (nowOrOpts || {});
+  const now = opts.now || Date.now();
+  const blacklist = opts.blacklist instanceof Set ? opts.blacklist : new Set(opts.blacklist || []);
+  const playlistKeys = opts.playlistIds instanceof Set ? opts.playlistIds : new Set(opts.playlistIds || []);
   const likedKeys = new Set((likedTracks || []).map((t) => t.id));
   const sortedByRecency = [...stats].sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
   const recentKeys = new Set(sortedByRecency.slice(0, 20).map((s) => s.id));
   const timeOfDay = timeOfDayForHour(new Date(now).getHours());
 
   const scored = stats
-    .filter((s) => s.track && s.id && !isJunkTitle(s.track.title) &&
+    .filter((s) => s.track && s.id && !blacklist.has(s.id) && !isJunkTitle(s.track.title) &&
       ((s.skips || 0) < 2 || (s.playMs || 0) > 45000))
-    .map((s) => ({ ...s, score: scoreStats(s, likedKeys, recentKeys, timeOfDay) }))
+    .map((s) => ({ ...s, score: scoreStats(s, likedKeys, recentKeys, timeOfDay, playlistKeys) }))
     .sort((a, b) => b.score - a.score);
 
   const recentCutoff = now - 14 * DAY_MS;
@@ -87,11 +94,16 @@ function buildProfile(stats, likedTracks, now = Date.now()) {
   for (const [a, v] of affinityRaw) artistAffinity[a] = maxAff > 0 ? v / maxAff : 0;
   const topArtistsRaw = [...affinityRaw.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => a);
 
-  // Up to 5 unique seeds from the top scored (upstream takes 8, caps at 5).
+  // Up to 5 unique seeds from the top scored (upstream takes 8, caps at 5),
+  // then Home-feed-pick seeds (ytMusicFeedRaw analog) up to 7 total.
   const seeds = [];
   for (const s of scored.slice(0, 8)) {
     if (!seeds.some((x) => x.id === s.id)) seeds.push({ id: s.id, title: s.track.title, artist: primaryArtist(s.track) });
     if (seeds.length >= 5) break;
+  }
+  for (const s of scored.filter((x) => x.source === 'Home')) {
+    if (seeds.length >= 7) break;
+    if (!seeds.some((x) => x.id === s.id)) seeds.push({ id: s.id, title: s.track.title, artist: primaryArtist(s.track), feed: true });
   }
   if (!seeds.length && likedTracks?.length) {
     for (const t of likedTracks) {
@@ -109,6 +121,7 @@ function buildProfile(stats, likedTracks, now = Date.now()) {
     recentArtists,
     topArtistsRaw,
     artistAffinity,
+    blacklistIds: blacklist,
     hasPersonalSignals: stats.length > 0 || (likedTracks?.length || 0) > 0,
     timeOfDay,
   };
@@ -148,7 +161,7 @@ function assembleSuggestions(profile, relatedBySeedId, likedTracks = [], { total
   const seen = new Set();
   const artistCounts = new Map();
   const take = (tracks, limit) => {
-    const filtered = shuffled(filterRelated(tracks, { seen, artistCounts }), rng).slice(0, limit);
+    const filtered = shuffled(filterRelated(tracks, { seen, artistCounts, blacklist: profile.blacklistIds || new Set() }), rng).slice(0, limit);
     for (const t of filtered) {
       suggestions.push(t);
       seen.add(t.id);
@@ -185,7 +198,7 @@ function sessionize(stats, gapMs = 30 * 60 * 1000) {
 }
 
 module.exports = {
-  PLAY_WEIGHT, SKIP_PENALTY, LIKED_BONUS, RECENCY_BONUS, TIME_OF_DAY_BONUS,
+  PLAY_WEIGHT, SKIP_PENALTY, LIKED_BONUS, RECENCY_BONUS, TIME_OF_DAY_BONUS, PLAYLIST_BONUS,
   MAX_SUGGESTIONS, JUNK_KEYWORDS, isJunkTitle, timeOfDayForHour, scoreStats,
   buildProfile, filterRelated, shuffled, assembleSuggestions, sessionize, primaryArtist,
 };

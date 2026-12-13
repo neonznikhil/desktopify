@@ -44,7 +44,7 @@ svg { display: block; flex: none; }
 }
 
 /* ── screens ── */
-.screen { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.screen { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; background: color-mix(in srgb, var(--background) 88%, transparent); }
 .screen-content { padding-bottom: 24px; }
 body.has-dock .screen-content { padding-bottom: 104px; }
 body.has-mini .screen-content { padding-bottom: calc(104px + 64px); }

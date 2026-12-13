@@ -188,6 +188,26 @@ function normalizeItem(item, ctx) {
   if (!item) return null;
   const ctor = item.constructor?.name || '';
   if (ctor === 'PlaylistPanelVideo' || item.video_id) return trackFromItem(item, ctx);
+  // Podcast episodes (Explore "Popular episodes", MusicMultiRowListItem):
+  // playable via on_tap watch endpoint; show name trails the title after "|".
+  if (ctor === 'MusicMultiRowListItem' || item.on_tap?.payload?.videoId) {
+    const vid = item.on_tap?.payload?.videoId || item.on_tap?.endpoint?.payload?.videoId || item.id;
+    const title = textOf(item.title) || flexText(item, 0);
+    if (!vid || !title) return null;
+    const subtitle = textOf(item.subtitle) || flexText(item, 1);
+    const second = textOf(item.second_title);
+    const show = second && !/^\d+:\d{2}/.test(second) ? second : (title.includes('|') ? title.split('|').pop().trim() : '');
+    const dur = parseDurationLabel(second) ?? durationSecOf(item);
+    return {
+      kind: 'track', podcast: true,
+      id: vid, title,
+      artists: show ? [{ id: null, name: show }] : [],
+      artistText: show || subtitle.split('•')[0].trim(),
+      album: null,
+      durationSec: dur,
+      thumbnail: thumbOf(item.thumbnail) || thumbOf(item.thumbnails) || '',
+    };
+  }
   const payload = endpointPayload(item);
   if (payload.videoId && (item.item_type === 'song' || item.item_type === 'video')) {
     return trackFromItem(item, ctx);
@@ -250,8 +270,26 @@ function cacheSet(map, key, value, cap = 80) {
 }
 
 async function search(query, type = 'song') {
-  const allowed = ['song', 'video', 'album', 'artist', 'playlist'];
+  const allowed = ['song', 'video', 'album', 'artist', 'playlist', 'podcast'];
   const t = allowed.includes(type) ? type : 'song';
+  if (t === 'podcast') {
+    // youtubei's podcast filter returns a Message in some regions; episode
+    // search via the video tab filtered to long-form results is the reliable
+    // equivalent (upstream searchPodcastEpisodes with its episodes filter).
+    const cacheKey = `podcast:${query.trim().toLowerCase()}`;
+    const cached = cacheGet(searchCache, cacheKey, SEARCH_CACHE_TTL);
+    if (cached) return cached;
+    const yt = await getYt();
+    const result = await yt.music.search(query, { type: 'video' });
+    const getterShelf = result.videos;
+    const items = normalizeList(getterShelf?.contents?.length ? getterShelf.contents : (result.contents || []))
+      .filter((i) => i.kind === 'track' || i.kind === 'video')
+      .map((i) => ({ ...i, kind: 'track', podcast: true }))
+      .filter((i) => (i.durationSec || 0) >= 300 || /podcast|episode/i.test(i.title || ''));
+    const out = { query, type: 'podcast', items };
+    cacheSet(searchCache, cacheKey, out);
+    return out;
+  }
   const cacheKey = `${t}:${query.trim().toLowerCase()}`;
   const cached = cacheGet(searchCache, cacheKey, SEARCH_CACHE_TTL);
   if (cached) return cached;
@@ -337,6 +375,20 @@ async function explore() {
   const yt = await getYt();
   const data = await yt.music.getExplore();
   return { sections: normalizeSections(data.sections || data.contents || []) };
+}
+
+/** Popular podcast episodes (Explore shelves) — mirrors fetchPodcastHome's episodes. */
+async function podcastsPopular() {
+  const yt = await getYt();
+  const data = await yt.music.getExplore();
+  const sections = normalizeSections(data.sections || data.contents || []);
+  const episodes = [];
+  for (const s of sections) {
+    if (/episode|podcast/i.test(s.title || '')) {
+      for (const it of s.items) if (it.kind === 'track' || it.kind === 'video') episodes.push({ ...it, podcast: true });
+    }
+  }
+  return { episodes, sections };
 }
 
 function headerInfo(obj) {
@@ -454,6 +506,7 @@ module.exports = {
   suggestions,
   home,
   explore,
+  podcastsPopular,
   album,
   artist,
   playlist,

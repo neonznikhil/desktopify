@@ -105,8 +105,25 @@ and `playback/MusicPlayerQueue.kt`:
   exploration pool (trending seeds) is **Discover New Music**; the top
   artist's related list is **Because you listen to …**; liked songs fill any
   shortfall. Served as `POST /api/recommend` (10-min server cache).
+- **Profile blend**: beyond local play stats, the profile also blends liked
+  songs, playlist membership (+2), Home-feed picks (feed seeds) and
+  search-history exploration seeds; user exclusions (track menu →
+  “Exclude from recommendations”, managed in Settings → Excluded songs)
+  blacklist tracks from seeds and suggestions.
 - **Infinite Radio / Automix**: starts from the quick-picks queue and refills
   from up-next when the queue ends (same dedupe/junk/artist-cap filters).
+- **Podcasts**: Popular episodes (Explore) and episode search (long-form
+  video results), playable through the same resolver (with a youtube.com
+  watch-page fallback), resume positions per episode, plus a Podcasts
+  screen and search tab mirroring upstream `data/podcast`.
+- **Genres / New releases / Listening stats / Home sections / Storage**:
+  genre tiles with per-genre play share, genre detail with Start Mix
+  (plays + saves a playlist) and Discover More, fresh albums/tracks,
+  recorded-time/timeline/hourly-rhythm stats, feed-section visibility
+  toggles (upstream `HomeSection` list), and a storage overview.
+- **Streaming robustness**: the `/stream` proxy caps Range requests at
+  512 KB chunks (upstream guidance — open-ended ranges throttle/403
+  mid-song on long episodes).
 - **Queue & shuffle**: ExoPlayer-style shuffle permutation
   (`renderer/shuffle.mjs`) — next/prev walk the permutation, **Play next**
   splices the inserted track right after the current one even under shuffle,
@@ -137,7 +154,12 @@ localStorage on this device — no account, no telemetry.
 
 - First play of a cold track can take ~5–15 s while yt-dlp extracts the stream
   (YouTube-side latency); hover/next-track warming and the cache hide most of it.
-- Account/library sync is local-only in this build (no YouTube login).
+- Account/library sync is local-only in this build (no YouTube login). The
+  profile blend therefore uses local signals (plays, likes, playlists, feed
+  picks, search history) instead of upstream's Last.fm/YouTube-account history;
+  Spotify sync, Canvas, Last.fm scrobbling, Discord RPC, listen-together
+  (Jam), widgets and USB bit-perfect DAC need accounts/hardware and are not
+  included — see the upstream repo for those.
 - Videos play as audio (like the mobile app's audio mode). The centre player
   label reports the actual resolved format rather than the APK's lab text.
 - The packaged exe is unsigned; SmartScreen may warn on first run.

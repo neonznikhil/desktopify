@@ -96,11 +96,27 @@ function sanitizeFilename(name) {
   return name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'track';
 }
 
+const BOUNDED_RANGE_BYTES = 512 * 1024;
+/** Cap open-ended Range requests at 512KB chunks — upstream guidance (and
+ *  googlevideo throttles/403s open-ended streams mid-song). */
+function boundedRange(rangeHeader) {
+  if (!rangeHeader) return null;
+  const m = rangeHeader.match(/bytes=(\d+)-(\d*)/);
+  if (!m) return rangeHeader;
+  const start = parseInt(m[1], 10);
+  if (m[2]) {
+    const end = parseInt(m[2], 10);
+    return end - start + 1 <= 8 * BOUNDED_RANGE_BYTES ? rangeHeader : `bytes=${start}-${start + BOUNDED_RANGE_BYTES - 1}`;
+  }
+  return `bytes=${start}-${start + BOUNDED_RANGE_BYTES - 1}`;
+}
+
 async function handleStream(req, res, videoId, quality, fresh = false) {
   const doFetch = async (force) => {
     const url = await resolver.resolveStreamUrl(videoId, quality, force);
     const headers = {};
-    if (req.headers.range) headers.Range = req.headers.range;
+    const range = boundedRange(req.headers.range);
+    if (range) headers.Range = range;
     headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36';
     return fetch(url, { headers, redirect: 'follow' });
   };
@@ -157,14 +173,20 @@ async function handleRecommend(req, res) {
   const body = await readJsonBody(req);
   const stats = Array.isArray(body.stats) ? body.stats : [];
   const liked = Array.isArray(body.liked) ? body.liked : [];
+  const exclusions = Array.isArray(body.exclusions) ? body.exclusions : [];
+  const recentSearches = Array.isArray(body.recentSearches) ? body.recentSearches : [];
+  const playlistIds = Array.isArray(body.playlistIds) ? body.playlistIds : [];
   const cacheKey = JSON.stringify([
     stats.map((s) => [s.id, s.plays || 0, s.skips || 0, Math.floor((s.playMs || 0) / 10000)]),
-    liked.map((t) => t.id),
+    liked.map((t) => t.id), exclusions, playlistIds,
   ]);
   const hit = recommendCache.get(cacheKey);
   if (hit && Date.now() - hit.at < 10 * 60 * 1000) return sendJson(res, 200, hit.value);
 
-  const profile = recommend.buildProfile(stats, liked);
+  const profile = recommend.buildProfile(stats, liked, {
+    blacklist: new Set(exclusions),
+    playlistIds: new Set(playlistIds),
+  });
   const relatedBySeed = new Map();
   const seedIds = [...profile.seeds];
   // Exploration seeds when personal seeds are thin (upstream blends chart/trending seeds).
@@ -185,6 +207,20 @@ async function handleRecommend(req, res) {
   for (const t of liked) {
     if (seedIds.length >= 9) break;
     if (!seedIds.some((s) => s.id === t.id)) seedIds.push({ id: t.id, title: t.title, artist: recommend.primaryArtist(t) });
+  }
+  // Search-history exploration seeds (recent queries the user actually searched).
+  if (seedIds.length < 7) {
+    for (const q of recentSearches.slice(0, 2)) {
+      if (seedIds.length >= 7) break;
+      try {
+        const d = await ytmusic.search(String(q), 'song');
+        const t = (d.items || []).find((i) => i.kind === 'track');
+        if (t && !seedIds.some((s) => s.id === t.id)) {
+          seedIds.push({ id: t.id, title: t.title, artist: recommend.primaryArtist(t) });
+          explorationSeedIds.push(t.id);
+        }
+      } catch { /* keep existing seeds */ }
+    }
   }
   await Promise.all(seedIds.map(async (seed) => {
     try { relatedBySeed.set(seed.id, await ytmusic.upNext(seed.id, true)); }
@@ -241,6 +277,10 @@ function createServer() {
       if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'lastwave-desktop' });
       if (p === '/api/home') return sendJson(res, 200, await ytmusic.home(url.searchParams.get('chip') || undefined));
       if (p === '/api/explore') return sendJson(res, 200, await ytmusic.explore());
+      if (p === '/api/podcasts/popular') {
+        const { episodes } = await ytmusic.podcastsPopular();
+        return sendJson(res, 200, { episodes });
+      }
       if (p === '/api/search') {
         const q = url.searchParams.get('q') || '';
         const type = url.searchParams.get('type') || 'song';
@@ -290,4 +330,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, fetchLyrics };
+module.exports = { createServer, fetchLyrics, boundedRange, BOUNDED_RANGE_BYTES };

@@ -87,11 +87,20 @@ async function resolveStreamUrl(videoId, quality = 'high', force = false) {
   if (!force && hit && hit.expiresAt > Date.now()) return hit.url;
   if (!force && inFlight.has(key)) return inFlight.get(key);
   const promise = (async () => {
-    const out = await withYtDlp([
+    const runResolve = (url) => withYtDlp([
       '-g', '--no-warnings', '--no-playlist', '--no-check-certificates',
       '-f', fmt,
-      `https://music.youtube.com/watch?v=${videoId}`,
+      url,
     ]);
+    let out;
+    try {
+      out = await runResolve(`https://music.youtube.com/watch?v=${videoId}`);
+    } catch (e) {
+      // Some videos (e.g. podcast episodes) extract reliably only via the
+      // main YouTube watch page — retry once there before giving up.
+      try { out = await runResolve(`https://www.youtube.com/watch?v=${videoId}`); }
+      catch { throw e; }
+    }
     const url = out.trim().split(/\r?\n/).filter(Boolean)[0];
     if (!url || !url.startsWith('http')) throw new Error('yt-dlp returned no stream URL');
     urlCache.set(key, { url, expiresAt: Date.now() + CACHE_TTL_MS });

@@ -32,6 +32,14 @@ test('unknown api route 404s as JSON', async () => {
   assert.equal(res.status, 404);
 });
 
+test('boundedRange caps open-ended and oversized ranges at 512KB chunks', async () => {
+  const { boundedRange, BOUNDED_RANGE_BYTES } = require('../src/server');
+  assert.equal(boundedRange(undefined), null);
+  assert.equal(boundedRange('bytes=0-1023'), 'bytes=0-1023');
+  assert.equal(boundedRange('bytes=1048576-'), `bytes=1048576-${1048576 + BOUNDED_RANGE_BYTES - 1}`);
+  assert.equal(boundedRange('bytes=0-99999999'), `bytes=0-${BOUNDED_RANGE_BYTES - 1}`);
+});
+
 test('path traversal is refused', async () => {
   const res = await fetch(`${base}/../src/server.js`);
   assert.notEqual(res.status, 200);
