@@ -1,6 +1,6 @@
 'use strict';
 /*
- * LastWave Desktop — Electron shell.
+ * Desktopify — Electron shell.
  * Starts the same local server used by the web build on 127.0.0.1 (ephemeral
  * port), then loads the renderer from it. Same-origin serving is what makes
  * the WebAudio EQ and Range streaming work. Adds desktop-native touches:
@@ -47,7 +47,7 @@ async function startServer() {
   await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = httpServer.address();
   serverUrl = `http://127.0.0.1:${port}`;
-  console.log(`LastWave Desktop ready at ${serverUrl}`);
+  console.log(`Desktopify ready at ${serverUrl}`);
   return serverUrl;
 }
 
@@ -57,7 +57,7 @@ function createTray() {
   try {
     const img = nativeImage.createFromPath(iconPath).resize({ width: 20, height: 20 });
     tray = new Tray(img);
-    tray.setToolTip('LastWave Desktop');
+    tray.setToolTip('Desktopify');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open LastWave', click: () => showWindow() },
       { label: 'Play / Pause', click: () => mainWindow?.webContents.send('media-key', 'play-pause') },
@@ -107,7 +107,7 @@ function createWindow() {
     minWidth: 420, minHeight: 620,
     frame: true,
     backgroundColor: '#0c0c0e',
-    title: 'LastWave Desktop',
+    title: 'Desktopify',
     icon: path.join(__dirname, 'renderer', 'icon.png'),
     show: false,
     webPreferences: {
@@ -172,7 +172,7 @@ if (!gotLock) {
     registerMediaKeys();
   }).catch((e) => {
     console.error('Failed to start:', e);
-    dialog.showErrorBox('LastWave Desktop failed to start', String(e.message || e));
+    dialog.showErrorBox('Desktopify failed to start', String(e.message || e));
     app.quit();
   });
   app.on('activate', () => showWindow());

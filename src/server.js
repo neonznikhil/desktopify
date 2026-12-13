@@ -274,7 +274,7 @@ function createServer() {
     const p = url.pathname;
     try {
       if (p === '/api/recommend' && req.method === 'POST') return await handleRecommend(req, res);
-      if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'lastwave-desktop' });
+      if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'desktopify' });
       if (p === '/api/home') return sendJson(res, 200, await ytmusic.home(url.searchParams.get('chip') || undefined));
       if (p === '/api/explore') return sendJson(res, 200, await ytmusic.explore());
       if (p === '/api/podcasts/popular') {
@@ -326,7 +326,7 @@ function createServer() {
 if (require.main === module) {
   const port = parseInt(process.env.PORT || '5173', 10);
   createServer().listen(port, '127.0.0.1', () => {
-    console.log(`LastWave Desktop (web) running at http://127.0.0.1:${port}`);
+    console.log(`Desktopify (web) running at http://127.0.0.1:${port}`);
   });
 }
 

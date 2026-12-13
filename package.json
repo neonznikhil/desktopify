@@ -1,8 +1,8 @@
 {
-  "name": "lastwave-desktop",
+  "name": "desktopify",
   "version": "1.0.0",
-  "description": "LastWave Desktop — a comfortable desktop recreation of the LastWave Android YouTube Music client (original code, not copied from upstream).",
-  "author": "LastWave Desktop recreation contributors",
+  "description": "Desktopify — a desktop YouTube Music client with liquid-glass UI, taste-based recommendations and synced lyrics. A rebrand/recreation of the LastWave Android app by Clash-Projects (see README credits).",
+  "author": "Desktopify contributors",
   "main": "main.js",
   "license": "GPL-3.0-only",
   "type": "commonjs",
@@ -28,8 +28,8 @@
     "vite": "^6.4.6"
   },
   "build": {
-    "appId": "in.clashprojects.lastwave.desktop.recreation",
-    "productName": "LastWave Desktop",
+    "appId": "com.desktopify.app",
+    "productName": "Desktopify",
     "files": [
       "main.js",
       "preload.js",
@@ -39,7 +39,7 @@
     ],
     "win": {
       "target": "portable",
-      "artifactName": "LastWave-Desktop.exe",
+      "artifactName": "Desktopify.exe",
       "icon": "renderer/icon.ico"
     },
     "extraResources": [

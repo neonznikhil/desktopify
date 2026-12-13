@@ -1,5 +1,5 @@
 import { shuffledIndices, nextIndexInOrder, prevIndexInOrder, insertAfterCurrent, appendToOrder, rebuildOrder } from './shuffle.mjs';
-/* LastWave Desktop — exact-UI recreation of the LastWave Android app.
+/* Desktopify — desktop recreation of the LastWave Android app.
    Layout, labels, spacing and components follow the Compose source in
    Clash-Projects/LastWave-Native (ui/feed, ui/home, ui/player, ui/shell,
    ui/theme) as checked out for reference. Colours come from an MD3 scheme
@@ -433,6 +433,12 @@ function toggleLike(track) {
   }
   save();
   syncLikeButtons();
+  if (isLiked(track.id)) {
+    $$(`[data-like="${track.id}"]`).forEach((b) => b.animate(
+      [{ transform: 'scale(1)' }, { transform: 'scale(1.4)' }, { transform: 'scale(1)' }],
+      { duration: 300, easing: 'cubic-bezier(.34,1.56,.64,1)' }
+    ));
+  }
   if (state.screen.name === 'liked') renderScreen(false);
 }
 function recordPlay(track) {
@@ -907,7 +913,7 @@ const avatarHTML = () => `<span class="avatar"><span class="avatar-inner">${icon
 function headerHTML({ title, brand = false, back = false, actions = '' }) {
   return `<div class="app-header">${LG(24, 36)}<div class="header-row">
     ${back ? `<button class="icon-btn back-btn" data-action="back" aria-label="Back">${icon('arrowBack', 20)}</button>` : ''}
-    <div class="header-title">${brand ? `${logoSvg(36)}<span class="brand-title">LastWave</span>` : `<span class="screen-title">${esc(title)}</span>`}</div>
+    <div class="header-title">${brand ? `${logoSvg(36)}<span class="brand-title">Desktopify</span>` : `<span class="screen-title">${esc(title)}</span>`}</div>
     <div class="header-actions">${actions}</div>
   </div></div>`;
 }
@@ -1146,7 +1152,7 @@ async function renderFeed() {
     <section class="feed-section">
       ${sectionHeadHTML('Quick access')}
       <div class="tiles-row">${tiles.map((t) => `
-        <button class="q-tile" style="background:${t.bg}" data-action="quick-tile" data-tile="${t.key}">
+        <button class="q-tile" style="background:${t.bg}" data-action="quick-tile" data-tile="${t.key}">${LG(18, 30)}
           <span class="q-tile-icon" style="background:${t.grad};color:${t.fg}">${icon(t.icon, 36)}</span>
           <span class="q-tile-title">${esc(t.title)}</span><br><span class="q-tile-sub">${esc(t.sub)}</span>
         </button>`).join('')}</div>
@@ -1163,6 +1169,7 @@ async function renderFeed() {
           <div class="qp-row ${state.current?.id === t.id ? 'current' : ''}" data-action="play-queue-track" data-queue-track="${esc(t.id)}" data-warm-id="${esc(t.id)}">
             <img src="${esc(t.thumbnail || 'icon.svg')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='icon.svg'">
             <div style="flex:1;min-width:0"><div class="tt">${esc(t.title)}</div><div class="ts">${esc(t.artistText || '')}</div></div>
+            <button class="icon-btn small qp-menu" data-action="qp-menu" data-id="${esc(t.id)}" aria-label="More options">${icon('moreVert', 18)}</button>
           </div>`).join('')}</div>`).join('')}</div>
     </section>` : ''}
     ${reco?.becauseYouListenTo?.items?.length ? `
@@ -1176,7 +1183,7 @@ async function renderFeed() {
       <div class="shelf-row">${reco.discover.map((t) => cardHTML({ kind: 'song', id: t.id, videoId: t.id, title: t.title, subtitle: t.artistText || '', thumbnail: t.thumbnail, badge: 'DISCOVER' })).join('')}</div>
     </section>` : ''}
     ${visibleSections.map((s, i) => shelfSectionHTML(s, quickPicks, i, visibleSections.length)).join('')}
-    <div style="text-align:center;padding:18px;color:var(--on-surface-variant);font-size:12px">LastWave</div>`;
+    <div style="text-align:center;padding:18px;color:var(--on-surface-variant);font-size:12px">Desktopify</div>`;
   // Home-sections visibility (Settings → Home sections), applied post-render.
   const secByTitle = (t) => [...document.querySelectorAll('#feedBody .section-title')].find((e) => e.textContent.trim() === t || e.textContent.trim().startsWith(t))?.closest('.feed-section');
   if (state.hiddenSections.includes('quick_tiles')) secByTitle('Quick access')?.remove();
@@ -1265,7 +1272,7 @@ function renderStats() {
       <span class="user-pill">On this device</span>
       <span class="timer-pill ${!audio.paused && state.current ? 'playing' : ''}" id="listenTimer">${icon('headset', 18)} ${esc(fmtListenTime(state.listenSeconds))}</span>
     </div>
-    <div class="stats-card">
+    <div class="stats-card">${LG(32, 28)}
       <div class="stats-inner">
         <div class="mid"><div class="stats-num" id="statsPlaysNum">0</div><div class="stats-label">Plays</div></div>
         <button class="stats-arrow" data-action="open-genres" aria-label="Genres">${icon('arrowForward', 22)}</button>
@@ -1476,10 +1483,11 @@ function renderSuggestions(query, suggestions) {
   const lower = query.toLowerCase();
   const matchingRecent = state.recentSearches.filter((r) => r.toLowerCase().includes(lower)).slice(0, 3);
   const rest = suggestions.filter((s) => !matchingRecent.includes(s));
-  body.innerHTML = `
+  body.innerHTML = `<div class="sugg-glass">${LG(22, 36)}
     ${matchingRecent.map((r) => `<div class="sugg-row" data-action="suggest-pick" data-q="${esc(r)}"><span class="ic">${icon('history', 20)}</span><span class="txt">${esc(r)}</span><span class="insert">${icon('arrowUpRight', 18)}</span></div>`).join('')}
     ${rest.map((s) => `<div class="sugg-row" data-action="suggest-pick" data-q="${esc(s)}"><span class="ic">${icon('search', 20)}</span><span class="txt">${esc(s)}</span></div>`).join('')}
-    ${!matchingRecent.length && !rest.length ? `<div class="empty-state"><h3>No suggestions</h3><p>Press Enter to search for "${esc(query)}".</p></div>` : ''}`;
+    ${!matchingRecent.length && !rest.length ? `<div class="empty-state"><h3>No suggestions</h3><p>Press Enter to search for "${esc(query)}".</p></div>` : ''}</div>`;
+  mountGlass(body);
 }
 async function executeSearch(q, record = true) {
   q = (q || '').trim();
@@ -1549,7 +1557,7 @@ function renderSearchResults() {
     state.viewTracks = results;
     body.innerHTML = `
       ${topResult && tab !== 'Podcasts' ? `
-      <div class="top-result" data-action="play-top-result">
+      <div class="top-result" data-action="play-top-result">${LG(24, 36)}
         <img src="${esc(topResult.thumbnail || 'icon.svg')}" alt="" onerror="this.onerror=null;this.src='icon.svg'">
         <div style="flex:1;min-width:0"><div class="top-badge">Top result</div><div class="top-title">${esc(topResult.title)}</div><div class="top-sub">${esc(topResult.artistText || '')}</div></div>
         ${icon('chevR', 20)}
@@ -1967,7 +1975,7 @@ function renderSettings() {
     ${setRowHTML('download', 'Downloads', `${state.downloads.length} songs`, `${icon('chevR', 18)}`, 'open-downloads')}
     ${setRowHTML('history', 'Clear history', 'Listening history on this device', '', 'clear-history')}
     <div class="settings-group-label">About</div>
-    ${setRowHTML('info', 'Version', 'LastWave Desktop 1.0.0 (recreation)', `${icon('chevR', 18)}`, 'open-about')}
+    ${setRowHTML('info', 'Version', 'Desktopify 1.0.0', `${icon('chevR', 18)}`, 'open-about')}
     ${setRowHTML('ext', 'Android app', 'github.com/Clash-Projects/LastWave-Native', `${icon('arrowUpRight', 17)}`, 'open-android-repo')}
     ${setRowHTML('ext', 'Official desktop app', 'github.com/Clash-Projects/LastWave-Desktop', `${icon('arrowUpRight', 17)}`, 'open-desktop-repo')}`);
   bindSwitch('setAmoled', (v) => { state.settings.amoled = v; applyTheme(); save(); });
@@ -2216,10 +2224,8 @@ function openSheet(html) {
   const root = $('#sheetRoot');
   root.innerHTML = `<div class="scrim" data-action="close-sheet"></div><div class="sheet" role="dialog">${LG(28, 42)}<div class="sheet-handle"></div>${html}</div>`;
   mountGlass(root);
-  const sheet = root.querySelector('.sheet');
-  sheet.addEventListener('click', (e) => e.stopPropagation());
   root.querySelector('.scrim').addEventListener('click', closeSheet);
-  return sheet;
+  return root.querySelector('.sheet');
 }
 function closeSheet() {
   $('#sheetRoot').innerHTML = '';
@@ -2301,6 +2307,7 @@ async function createPlaylistFlow() {
   const pl = { id: `pl_${Date.now()}`, name, tracks: [] };
   state.playlists.unshift(pl);
   save();
+  syncSidebar();
   toast(`Created "${name}"`);
   return pl;
 }
@@ -2456,9 +2463,9 @@ function renderFullPlayer() {
     <img class="fp-art-bg" id="fpArtBg" src="${esc(hiResThumb(t.thumbnail) || 'icon.svg')}" alt="" onerror="this.onerror=null;this.src='icon.svg'">
     <div class="fp-scrim"></div>
     <div class="fp-top">
-        <button class="glass-btn" data-action="player-close" aria-label="Minimise player">${LG(999, 34)}${icon('chevD', 24)}</button>
-        <div class="center"><div class="now-playing">Now Playing</div><div class="source">${esc(state.currentSource || 'LastWave')}</div></div>
-        <button class="glass-btn" data-action="player-more" aria-label="More options">${LG(999, 34)}${icon('moreVert', 22)}</button>
+        <button class="glass-btn" data-action="player-close" aria-label="Minimise player">${LG(999, 48)}${icon('chevD', 24)}</button>
+        <div class="center"><div class="now-playing">Now Playing</div><div class="source">${esc(state.currentSource || 'Desktopify')}</div></div>
+        <button class="glass-btn" data-action="player-more" aria-label="More options">${LG(999, 48)}${icon('moreVert', 22)}</button>
       </div>
     <div class="fp-grid">
     <div class="fp-left" id="paneNow">
@@ -2470,8 +2477,8 @@ function renderFullPlayer() {
             <div class="fp-artist">${artistLinksHTML(t)}</div>
           </div>
           <div class="fp-side-actions">
-            <button class="glass-btn ${isLiked(t.id) ? 'liked' : ''}" data-action="player-like" data-like-current aria-label="Like">${LG(999, 34)}${icon(isLiked(t.id) ? 'heart' : 'heartOutline', 22)}</button>
-            <button class="glass-btn ${state.playerTab === 'lyrics' ? 'active' : ''}" data-action="player-tab" data-ptab="lyrics" aria-label="Lyrics">${LG(999, 34)}${icon('quote', 21)}</button>
+            <button class="glass-btn ${isLiked(t.id) ? 'liked' : ''}" data-action="player-like" data-like-current aria-label="Like">${LG(999, 48)}${icon(isLiked(t.id) ? 'heart' : 'heartOutline', 22)}</button>
+            <button class="glass-btn ${state.playerTab === 'lyrics' ? 'active' : ''}" data-action="player-tab" data-ptab="lyrics" aria-label="Lyrics">${LG(999, 48)}${icon('quote', 21)}</button>
           </div>
         </div>
         <div class="wave-wrap">
@@ -2483,21 +2490,21 @@ function renderFullPlayer() {
           </div>
         </div>
         <div class="fp-transport">
-          <button class="glass-btn round" data-action="prev" aria-label="Previous">${LG(999, 40)}${icon('skipPrev', 26)}</button>
-          <button class="fp-play-pill" data-action="toggle-play">${LG(999, 44)}<span class="play-toggle-icon" data-icon-size="24">${icon(audio.paused ? 'play' : 'pause', 24)}</span><span class="play-pill-label">${audio.paused ? 'Play' : 'Pause'}</span></button>
-          <button class="glass-btn round" data-action="next" aria-label="Next">${LG(999, 40)}${icon('skipNext', 26)}</button>
+          <button class="glass-btn round" data-action="prev" aria-label="Previous">${LG(999, 56)}${icon('skipPrev', 26)}</button>
+          <button class="fp-play-pill" data-action="toggle-play">${LG(999, 60)}<span class="play-toggle-icon" data-icon-size="24">${icon(audio.paused ? 'play' : 'pause', 24)}</span><span class="play-pill-label">${audio.paused ? 'Play' : 'Pause'}</span></button>
+          <button class="glass-btn round" data-action="next" aria-label="Next">${LG(999, 56)}${icon('skipNext', 26)}</button>
         </div>
         <div class="vol-slider-row" id="volRow" hidden>
           <button class="glass-btn" data-action="mute" style="width:40px;height:40px" aria-label="Mute">${icon('volume', 20)}</button>
           <input type="range" id="fpVolume" min="0" max="100" value="${Math.round((audio.muted ? 0 : audio.volume) * 100)}" style="flex:1" aria-label="Volume">
         </div>
         <div class="fp-bottom-row">
-          <button class="fp-pill shuffle-btn ${state.shuffle ? 'active' : ''}" data-action="shuffle" aria-label="Shuffle">${LG(999, 40)}${icon('shuffle', 21)}</button>
-          <div class="fp-pill" style="gap:22px">${LG(999, 40)}
+          <button class="fp-pill shuffle-btn ${state.shuffle ? 'active' : ''}" data-action="shuffle" aria-label="Shuffle">${LG(999, 56)}${icon('shuffle', 21)}</button>
+          <div class="fp-pill" style="gap:22px">${LG(999, 56)}
             <button data-action="toggle-volume" aria-label="Volume">${icon('volume', 21)}</button>
             <button data-action="player-canvas" aria-label="Canvas">${icon('video', 21)}</button>
           </div>
-          <button class="fp-pill repeat-btn ${state.repeat !== 'off' ? 'active' : ''}" data-action="repeat" aria-label="Repeat">${LG(999, 40)}${icon('repeat', 21)}${state.repeat === 'one' ? '<span style="position:absolute;top:5px;right:38%;font-size:10px;font-weight:800">1</span>' : ''}</button>
+          <button class="fp-pill repeat-btn ${state.repeat !== 'off' ? 'active' : ''}" data-action="repeat" aria-label="Repeat">${LG(999, 56)}${icon('repeat', 21)}${state.repeat === 'one' ? '<span style="position:absolute;top:5px;right:38%;font-size:10px;font-weight:800">1</span>' : ''}</button>
         </div>
       </div>
     </div>
@@ -2516,9 +2523,9 @@ function renderFullPlayer() {
         <div class="thin-seek" id="thinSeek"><div class="track"></div><div class="fill" id="thinFill"></div><div class="knob" id="thinKnob"></div></div>
         <div class="times"><span id="lyrCur">0:00</span><span id="lyrRem">-0:00</span></div>
         <div class="lyrics-transport">
-          <button class="glass-btn" data-action="prev" aria-label="Previous">${LG(999, 38)}${icon('skipPrev', 24)}</button>
-          <button class="glass-btn play" data-action="toggle-play" aria-label="Play or pause">${LG(999, 44)}<span class="play-toggle-icon" data-icon-size="28">${icon(audio.paused ? 'play' : 'pause', 28)}</span></button>
-          <button class="glass-btn" data-action="next" aria-label="Next">${LG(999, 38)}${icon('skipNext', 24)}</button>
+          <button class="glass-btn" data-action="prev" aria-label="Previous">${LG(999, 52)}${icon('skipPrev', 24)}</button>
+          <button class="glass-btn play" data-action="toggle-play" aria-label="Play or pause">${LG(999, 60)}<span class="play-toggle-icon" data-icon-size="28">${icon(audio.paused ? 'play' : 'pause', 28)}</span></button>
+          <button class="glass-btn" data-action="next" aria-label="Next">${LG(999, 52)}${icon('skipNext', 24)}</button>
         </div>
       </div>
     </div>
@@ -2805,13 +2812,20 @@ document.addEventListener('click', async (e) => {
         else if (String(el.dataset.list).startsWith('shelf-')) await playQueueAt(state.shelfTracks[el.dataset.list] || list, Number(el.dataset.idx), '', 'Home');
         else {
           const sourceByScreen = { search: 'Search', feed: 'Home', stats: 'Stats', liked: 'Liked Songs', history: 'History', discover: 'Discover', library: 'Library', album: 'Album', artist: 'Artist', playlist: 'Playlist', localplaylist: 'Playlist' };
-          await playQueueAt(list, Number(el.dataset.idx), state.queueLabel, sourceByScreen[state.screen.name] || 'LastWave');
+          await playQueueAt(list, Number(el.dataset.idx), state.queueLabel, sourceByScreen[state.screen.name] || 'Desktopify');
         }
         break;
       }
       case 'play-queue-track': {
         const t = (state.viewTracks || []).find((x) => x.id === el.dataset.queueTrack) || (state.quickPicks || []).find((x) => x.id === el.dataset.queueTrack);
         if (t) await playQueueAt(state.viewTracks?.length && state.viewTracks.some((x) => x.id === t.id) ? state.viewTracks : [t], Math.max(0, (state.viewTracks || []).findIndex((x) => x.id === t.id)), 'Quick picks', 'Home');
+        break;
+      }
+      case 'qp-menu': {
+        e.stopPropagation();
+        const t = (state.quickPicks || []).find((x) => x.id === el.dataset.id)
+          || (state.viewTracks || []).find((x) => x.id === el.dataset.id);
+        if (t) openTrackMenu(t, 'view', Math.max(0, (state.viewTracks || []).findIndex((x) => x.id === t.id)));
         break;
       }
       case 'track-menu': {
@@ -3042,8 +3056,8 @@ document.addEventListener('click', async (e) => {
       }
       case 'open-about':
         openSheet(`
-          <div class="sheet-title">About LastWave</div>
-          <div class="sheet-sub">LastWave Desktop 1.0.0 — an unofficial desktop recreation of the LastWave Android app by Clash-Projects. Not affiliated with Google, YouTube or Spotify.</div>
+          <div class="sheet-title">About Desktopify</div>
+          <div class="sheet-sub">Desktopify 1.0.0 — a desktop recreation of the LastWave Android app by Clash-Projects. Not affiliated with Google, YouTube or Spotify.</div>
           ${sheetRow('info', 'Licence: GPL-3.0', 'noop')}
           ${sheetRow('musicNote', 'Font: Google Sans Flex (SIL OFL)', 'open-font-license')}`);
         break;
@@ -3154,6 +3168,14 @@ document.addEventListener('click', async (e) => {
   }
 });
 document.addEventListener('contextmenu', (e) => {
+  const qp = e.target.closest('.qp-row[data-queue-track]');
+  if (qp) {
+    e.preventDefault();
+    const t = (state.quickPicks || []).find((x) => x.id === qp.dataset.queueTrack)
+      || (state.viewTracks || []).find((x) => x.id === qp.dataset.queueTrack);
+    if (t) openTrackMenu(t, 'view', Math.max(0, (state.viewTracks || []).findIndex((x) => x.id === t.id)));
+    return;
+  }
   const row = e.target.closest('.trow[data-list]');
   if (!row) return;
   e.preventDefault();
@@ -3482,8 +3504,9 @@ function initDesktopChrome() {
         if (ctrl.signal.aborted || topInput.value.trim() !== q) return;
         const suggestions = data.suggestions || [];
         if (!suggestions.length) { hideSuggest(); return; }
-        suggestBox.innerHTML = suggestions.map((s) => `<div class="suggest-item" data-q="${esc(s)}">${icon('search', 16)}<span>${esc(s)}</span></div>`).join('');
+        suggestBox.innerHTML = `${LG(22, 36)}` + suggestions.map((s) => `<div class="suggest-item" data-q="${esc(s)}">${icon('search', 16)}<span>${esc(s)}</span></div>`).join('');
         suggestBox.hidden = false;
+        mountGlass(suggestBox);
         $$('.suggest-item', suggestBox).forEach((el) => {
           el.addEventListener('click', () => { hideSuggest(); topInput.value = el.dataset.q; gotoSearch(el.dataset.q); });
         });
