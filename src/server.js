@@ -23,6 +23,7 @@ const path = require('path');
 const { Readable } = require('stream');
 const ytmusic = require('./ytmusic');
 const resolver = require('./resolver');
+const recommend = require('./recommend');
 const { parseLrc } = require('./lrc');
 
 const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
@@ -134,11 +135,109 @@ async function handleDownload(req, res, videoId, artist) {
   Readable.fromWeb(upstream.body).pipe(res);
 }
 
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 1024 * 1024) { reject(new Error('body too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch { reject(new Error('invalid JSON body')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+const recommendCache = new Map();
+async function handleRecommend(req, res) {
+  const body = await readJsonBody(req);
+  const stats = Array.isArray(body.stats) ? body.stats : [];
+  const liked = Array.isArray(body.liked) ? body.liked : [];
+  const cacheKey = JSON.stringify([
+    stats.map((s) => [s.id, s.plays || 0, s.skips || 0, Math.floor((s.playMs || 0) / 10000)]),
+    liked.map((t) => t.id),
+  ]);
+  const hit = recommendCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return sendJson(res, 200, hit.value);
+
+  const profile = recommend.buildProfile(stats, liked);
+  const relatedBySeed = new Map();
+  const seedIds = [...profile.seeds];
+  // Exploration seeds when personal seeds are thin (upstream blends chart/trending seeds).
+  const explorationSeedIds = [];
+  if (seedIds.length < 4) {
+    try {
+      const trending = await ytmusic.search('top songs today', 'song');
+      for (const t of (trending.items || []).filter((i) => i.kind === 'track').slice(0, 3)) {
+        if (!seedIds.some((s) => s.id === t.id)) {
+          seedIds.push({ id: t.id, title: t.title, artist: recommend.primaryArtist(t) });
+          explorationSeedIds.push(t.id);
+        }
+        if (seedIds.length >= 4) break;
+      }
+    } catch { /* keep personal seeds only */ }
+  }
+  // Liked-fill seeds (upstream fallback when scored suggestions run short).
+  for (const t of liked) {
+    if (seedIds.length >= 9) break;
+    if (!seedIds.some((s) => s.id === t.id)) seedIds.push({ id: t.id, title: t.title, artist: recommend.primaryArtist(t) });
+  }
+  await Promise.all(seedIds.map(async (seed) => {
+    try { relatedBySeed.set(seed.id, await ytmusic.upNext(seed.id, true)); }
+    catch { relatedBySeed.set(seed.id, []); }
+  }));
+
+  let suggestions = recommend.assembleSuggestions(profile, relatedBySeed, liked);
+  if (!suggestions.length) {
+    // Cold start / no personal signals: trending songs, like the new-install fallback.
+    try {
+      const d = await ytmusic.search('top songs today', 'song');
+      suggestions = (d.items || []).filter((i) => i.kind === 'track').slice(0, 20);
+    } catch { suggestions = []; }
+  }
+  const quickPicks = suggestions.slice(0, 12);
+  // Discover has its own pool (upstream discoveryTracks is a separate source):
+  // related tracks from the exploration/chart seeds, excluding quick picks.
+  let discover = [];
+  {
+    const seen = new Set(quickPicks.map((t) => t.id));
+    const counts = new Map();
+    const pool = explorationSeedIds.flatMap((id) => relatedBySeed.get(id) || []);
+    discover = recommend.shuffled(recommend.filterRelated(pool, { seen, artistCounts: counts, cap: 3 })).slice(0, 10);
+    if (discover.length < 4) discover = suggestions.slice(12, 24);
+  }
+  let becauseYouListenTo = null;
+  const topArtist = profile.topArtistsRaw[0];
+  if (topArtist && profile.seeds[0]) {
+    const raw = relatedBySeed.get(profile.seeds[0].id) || [];
+    const items = recommend.filterRelated(raw, { cap: 5 }).slice(0, 10);
+    if (items.length >= 3) becauseYouListenTo = { title: `Because you listen to ${topArtist}`, items };
+  }
+  const tasteTags = [...profile.topArtistsRaw.slice(0, 8)];
+  for (const mood of ['Pop', 'Lo-fi', 'Workout', 'Relax']) {
+    if (tasteTags.length >= 8) break;
+    if (!tasteTags.includes(mood)) tasteTags.push(mood);
+  }
+  const value = {
+    quickPicks, discover, becauseYouListenTo, tasteTags,
+    hasPersonalSignals: profile.hasPersonalSignals,
+    seeds: profile.seeds.map((s) => s.id),
+  };
+  recommendCache.set(cacheKey, { at: Date.now(), value });
+  if (recommendCache.size > 20) recommendCache.delete(recommendCache.keys().next().value);
+  return sendJson(res, 200, value);
+}
+
 function createServer() {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const p = url.pathname;
     try {
+      if (p === '/api/recommend' && req.method === 'POST') return await handleRecommend(req, res);
       if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'lastwave-desktop' });
       if (p === '/api/home') return sendJson(res, 200, await ytmusic.home(url.searchParams.get('chip') || undefined));
       if (p === '/api/explore') return sendJson(res, 200, await ytmusic.explore());

@@ -10,7 +10,7 @@
     "start": "electron .",
     "web": "node src/server.js",
     "probe": "node scripts/probe.js",
-    "test": "node --test tests/normalize.test.js tests/server.test.js",
+    "test": "node --test tests/normalize.test.js tests/server.test.js tests/recommend.test.js tests/shuffle.test.mjs",
     "check": "node scripts/check.js",
     "build:glass": "vite build --config glass-src/vite.config.js",
     "package:win": "npm run build:glass && electron-builder --win portable --x64"

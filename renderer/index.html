@@ -8,21 +8,121 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="stage">
-  <div id="stageBg"></div>
-  <div id="phone">
-    <div id="screenHost"></div>
-    <div id="miniPlayer" class="mini-player" hidden></div>
-    <nav id="dock" class="dock" hidden></nav>
-    <section id="fullPlayer" class="full-player" hidden></section>
-    <div id="sheetRoot"></div>
-    <div id="toastRoot" class="toast-root"></div>
+<div id="stageBg"></div>
+<div id="desktopApp">
+  <!-- ── Sidebar (desktop navigation; glass surface via liquid-glass-react) ── -->
+  <aside id="sidebar">
+    <span class="lg-mount" data-lg data-lg-radius="28" data-lg-disp="44"></span>
+    <div class="side-inner">
+      <div class="brand">
+        <span id="brandLogo"></span>
+        <span class="brand-text"><span class="brand-name">LastWave</span><span class="brand-sub">Desktop</span></span>
+        <button class="icon-btn small" id="sidebarCollapse" title="Collapse sidebar" aria-label="Collapse sidebar"></button>
+      </div>
+      <nav class="side-nav" id="sideNav">
+        <button class="nav-item" data-action="side-nav" data-tab="feed" data-nav="feed"><span>Feed</span></button>
+        <button class="nav-item" data-action="open-discover" data-nav="discover"><span>Discover</span></button>
+        <button class="nav-item" data-action="open-search" data-nav="search"><span>Search</span><kbd>Ctrl K</kbd></button>
+        <div class="nav-sep"></div>
+        <div class="nav-label">Your library</div>
+        <button class="nav-item" data-action="open-liked" data-nav="liked"><span>Liked songs</span><span class="nav-count" id="likedCount"></span></button>
+        <button class="nav-item" data-action="open-history" data-nav="history"><span>History</span></button>
+        <button class="nav-item" data-action="open-downloads" data-nav="downloads"><span>Downloads</span></button>
+        <div class="nav-sep"></div>
+        <div class="nav-label-row"><span class="nav-label" style="padding:0">Playlists</span>
+          <button class="icon-btn small" data-action="new-playlist" title="New playlist" aria-label="New playlist" id="newPlaylistBtn"></button></div>
+        <div id="sidebarPlaylists" class="playlist-list"></div>
+        <div class="nav-sep"></div>
+        <button class="nav-item" data-action="open-autoeq" data-nav="autoeq"><span>EQ &amp; Audio</span></button>
+        <button class="nav-item" data-action="open-settings" data-nav="settings"><span>Settings</span></button>
+        <button class="nav-item" data-action="open-shortcuts"><span>Shortcuts</span></button>
+      </nav>
+      <div class="sidebar-foot"><div class="local-drop-hint" id="localDropHint">Drop audio files anywhere<br>to play them locally</div></div>
+    </div>
+  </aside>
+
+  <!-- ── Main column ── -->
+  <div class="main-col">
+    <header id="topbar">
+      <span class="lg-mount" data-lg data-lg-radius="999" data-lg-disp="36"></span>
+      <div class="topbar-in">
+        <button class="icon-btn" data-action="nav-back" id="backBtn" title="Back" aria-label="Back"></button>
+        <button class="icon-btn" data-action="nav-forward" id="fwdBtn" title="Forward" aria-label="Forward"></button>
+        <div class="top-search-wrap">
+          <span class="search-icon" id="topSearchIcon"></span>
+          <input id="topSearchInput" type="search" placeholder="Search songs, albums, artists, playlists…" autocomplete="off" spellcheck="false">
+          <div id="topSuggest" class="suggest-box" hidden></div>
+        </div>
+        <button class="icon-btn" data-action="toggle-queue" id="queueToggleTop" title="Queue (Q)" aria-label="Toggle queue"></button>
+        <button class="icon-btn" data-action="open-settings" id="topAvatarBtn" title="Settings" aria-label="Settings"></button>
+      </div>
+    </header>
+    <main id="screenHost"></main>
   </div>
+
+  <!-- ── Queue drawer ── -->
+  <aside id="queueDrawer" hidden>
+    <span class="lg-mount" data-lg data-lg-radius="26" data-lg-disp="44"></span>
+    <div class="drawer-inner">
+      <div class="drawer-head">
+        <div><div class="drawer-title">Queue</div><div class="drawer-sub" id="queueSub">Nothing playing yet</div></div>
+        <button class="icon-btn" data-action="toggle-queue" aria-label="Close queue" id="queueClose"></button>
+      </div>
+      <div class="queue-tools">
+        <label class="switch-row"><span>Automix radio</span>
+          <span class="switch"><input type="checkbox" id="automixToggle"><span class="tr"></span></span></label>
+        <button class="btn-tonal small" data-action="radio-current">Start radio from this song</button>
+        <button class="text-btn danger" data-action="clear-queue">Clear queue</button>
+      </div>
+      <div id="queueListDesktop" class="queue-list"></div>
+      <div class="drawer-foot">Drag to reorder · Right-click a song for more actions</div>
+    </div>
+  </aside>
+
+  <!-- ── Bottom player bar ── -->
+  <footer id="playerBar">
+    <span class="lg-mount" data-lg data-lg-radius="28" data-lg-disp="48"></span>
+    <div class="pb-in">
+      <div class="pb-left">
+        <img id="pbArt" class="pb-art" alt="" width="54" height="54">
+        <div class="pb-meta"><div id="pbTitle" class="pb-title">Nothing playing</div><div id="pbArtist" class="pb-artist">Pick a song to get started</div></div>
+        <button class="icon-btn" id="pbLike" data-action="like-current" data-like-current title="Like" aria-label="Like"></button>
+        <button class="icon-btn" id="pbExpand" data-action="open-player" title="Open player (F)" aria-label="Open player"></button>
+      </div>
+      <div class="pb-center">
+        <div class="pb-seekrow">
+          <span id="pbCur" class="time">0:00</span>
+          <input id="pbSeek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+          <span id="pbDur" class="time">0:00</span>
+        </div>
+        <div class="pb-controls">
+          <button class="icon-btn shuffle-btn" data-action="shuffle" title="Shuffle (S)" aria-label="Shuffle"></button>
+          <button class="icon-btn" data-action="prev" title="Previous (P)" aria-label="Previous"></button>
+          <button class="play-btn" data-action="toggle-play" title="Play/Pause (Space)" aria-label="Play or pause"><span class="play-toggle-icon" data-icon-size="20"></span></button>
+          <button class="icon-btn" data-action="next" title="Next (N)" aria-label="Next"></button>
+          <button class="icon-btn repeat-btn" data-action="repeat" title="Repeat (R)" aria-label="Repeat"></button>
+        </div>
+      </div>
+      <div class="pb-right">
+        <button class="icon-btn" data-action="open-lyrics" title="Lyrics (L)" aria-label="Lyrics"></button>
+        <button class="icon-btn" data-action="open-sleep" title="Sleep timer" aria-label="Sleep timer"></button>
+        <button class="icon-btn" data-action="toggle-queue" title="Queue (Q)" aria-label="Toggle queue"></button>
+        <span class="vol-wrap">
+          <button class="icon-btn" id="pbMute" data-action="mute" title="Mute (M)" aria-label="Mute"></button>
+          <input id="pbVolume" type="range" min="0" max="100" value="80" aria-label="Volume">
+        </span>
+      </div>
+    </div>
+  </footer>
 </div>
+
+<section id="fullPlayer" class="full-player" hidden></section>
+<div id="sheetRoot"></div>
+<div id="toastRoot" class="toast-root"></div>
 <input id="localFileInput" type="file" accept="audio/*" multiple hidden>
 <div id="dropOverlay" class="drop-overlay" hidden>Drop audio files to play</div>
 <audio id="audio" preload="metadata"></audio>
 <script src="glass-bundle.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.mjs"></script>
 </body>
 </html>

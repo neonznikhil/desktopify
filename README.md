@@ -1,9 +1,11 @@
-# LastWave Desktop — exact-UI recreation
+# LastWave Desktop — desktop app with the APK's features & logic
 
-A desktop app that reproduces the **LastWave Android app's UI exactly as-is** —
-same screens, same layout, same components, same labels, same Material 3
-Liquid Glass look — running in a phone-sized window. No desktop redesigns, no
-sidebar, no wide layouts: the APK interface verbatim, on your PC.
+A proper **desktop** music app (sidebar navigation, top search, wide content,
+queue drawer, glass player bar, full-page player) carrying over the LastWave
+Android app's screens, components, copy and — most importantly — its
+**recommendation/search/queue logic**, which is mirrored from the upstream
+Kotlin source. Glassmorphism is real: floating chrome is rendered through
+[liquid-glass-react](https://github.com/rdev/liquid-glass-react).
 
 Built from the upstream source (Compose screens in
 [Clash-Projects/LastWave-Native](https://github.com/Clash-Projects/LastWave-Native),
@@ -15,16 +17,20 @@ copy, colours and the bundled Google Sans Flex font match upstream.
 
 ## Desktop presentation & liquid glass
 
-The window is a proper desktop window (1360×860 by default, resizable): the app
-surface sits centred over a blurred-artwork backdrop with the current track's
-artwork bleeding through. **The in-app layout is unchanged** — same Feed/Stats/
-Library tabs, floating dock, mini-player and full player as the APK; there is
-no sidebar and no mobile frame. Shrink the window below ~560px and the panel
-goes full-bleed, exactly like the phone.
+Desktop window (1360×860 by default, resizable) over a blurred-artwork
+backdrop, with a **desktop layout**: glass sidebar (Feed / Discover / Search,
+Liked songs / History / Downloads, your playlists, EQ & Audio, Settings —
+collapsible to an icon rail), glass top search bar with live suggestions,
+wide content, a glass queue drawer (`Q`), a glass bottom player bar, and a
+full-page player (artwork + controls left, Lyrics/Queue glass panel right).
+The screens and components inside are the APK's — greeting, Infinite Radio
+hero, Quick access tiles, My genres, Quick picks, shelves, stats card,
+detail heroes, word-sync lyrics — arranged for a wide window, plus the
+floating dock/mini-player of the phone UI are replaced by the sidebar/bar.
 
-Glassmorphism is real, not just CSS blur: the floating chrome — app header,
-pinned chips bar, dock, mini-player, every glass button/pill in the player,
-bottom sheets and dialogs — is rendered through
+Glassmorphism is real, not just CSS blur: the floating chrome — sidebar,
+top search bar, player bar, queue drawer, every glass button/pill in the
+player, bottom sheets and dialogs — is rendered through
 **[liquid-glass-react](https://github.com/rdev/liquid-glass-react)**
 (Apple-style SVG displacement refraction, chromatic aberration, configurable
 elasticity/blur/saturation). The library is bundled from `glass-src/` into
@@ -45,7 +51,7 @@ dist\LastWave-Desktop.exe      ← portable, self-contained (includes yt-dlp)
 
 ```powershell
 npm install
-npm start          # Electron desktop app (phone-sized window, native frame)
+npm start          # Electron desktop app (native frame, desktop window)
 npm run web        # same UI in your browser at http://127.0.0.1:5173
 npm run package:win   # rebuild dist\LastWave-Desktop.exe
 ```
@@ -78,15 +84,46 @@ addons, Spotify/Canvas/account sync, Last.fm scrobbling as a network service,
 Discord RPC, Android Auto, widgets, listen-together, podcasts-as-shows UI.
 The official Tauri desktop build also exists upstream
 ([LastWave-Desktop](https://github.com/Clash-Projects/LastWave-Desktop));
-this recreation instead keeps the APK interface pixel-faithful in a desktop window.
+this recreation instead brings the APK's screens, components and logic to a desktop window.
+
+## Recommendation & playback logic (mirrors upstream)
+
+Ported from `data/generate/LocalTasteSuggestionEngine.kt`,
+`data/recommend/RecommendationRepository.kt`, `data/search/SearchRepository.kt`
+and `playback/MusicPlayerQueue.kt`:
+
+- **Play stats are recorded locally** — listened milliseconds (accumulated while
+  playing), plays, skips (manual skip within 10 s), recency, per track.
+- **Taste profile** (`src/recommend.js`): per-track score =
+  `playMs×2 − skips×3 + liked 5 + recent 1.5`, ×1.3 time-of-day bonus
+  (morning+recent / night+liked), floored at 0; junk-title filter
+  (karaoke/mashup/8D/…), skip filter (`skips<2` or >45 s listened).
+  Artist affinity normalised 0–1 gives top artists / taste tags.
+- **Seeds → related**: top-scored tracks (≤5 unique seeds) expand via YouTube
+  Music related songs (up-next), filtered (dedupe, ≤3 per artist, junk titles)
+  and shuffled per seed — that pool is **Quick picks**; a separate
+  exploration pool (trending seeds) is **Discover New Music**; the top
+  artist's related list is **Because you listen to …**; liked songs fill any
+  shortfall. Served as `POST /api/recommend` (10-min server cache).
+- **Infinite Radio / Automix**: starts from the quick-picks queue and refills
+  from up-next when the queue ends (same dedupe/junk/artist-cap filters).
+- **Queue & shuffle**: ExoPlayer-style shuffle permutation
+  (`renderer/shuffle.mjs`) — next/prev walk the permutation, **Play next**
+  splices the inserted track right after the current one even under shuffle,
+  appends go to the permutation end (not scattered randomly).
+- **Search**: 80-entry result cache (10 min) + fast `suggestqueries…ds=yt`
+  suggestions with per-keystroke cancellation, mirroring `SearchRepository`.
+  Hovering a row (or the next-in-queue) pre-warms stream resolution.
 
 ## How it works
 
 ```
 main.js (Electron, native frame) ──▶ src/server.js (127.0.0.1, ephemeral port) ──▶ renderer/
                                          │
-                                         ├─ src/ytmusic.js   youtubei.js: search / home+chips /
+                                         ├─ src/ytmusic.js   youtubei.js: search (cached) / home+chips /
                                          │                   explore / album / artist / playlist / up-next
+                                         ├─ src/recommend.js taste profile + suggestion assembly (tested)
+                                         ├─ POST /api/recommend  seeds → related → quick picks/discover/because/tags
                                          ├─ src/resolver.js  yt-dlp → direct audio URL
                                          │                   (25-min cache, in-flight dedupe, hover/next warm)
                                          ├─ /stream/:id      Range audio proxy (same-origin ⇒ EQ works)
@@ -116,12 +153,13 @@ npm run web       # browser build at http://127.0.0.1:5173
 
 | Path | What |
 |---|---|
-| `main.js` / `preload.js` | Electron shell: native-framed phone window, tray, system media keys, save dialog |
-| `src/server.js` | Local API + static UI + `/stream` & `/download` proxies |
-| `src/ytmusic.js` | YouTube Music metadata (youtubei.js), incl. home chips + `applyFilter` |
+| `main.js` / `preload.js` | Electron shell: desktop window, tray, system media keys, save dialog |
+| `src/server.js` | Local API + static UI + `/stream` & `/download` proxies + `/api/recommend` |
+| `src/ytmusic.js` | YouTube Music metadata (youtubei.js), incl. home chips + `applyFilter`, search/suggest caches |
+| `src/recommend.js` | Taste profile + suggestion assembly (port of `LocalTasteSuggestionEngine`) |
 | `src/resolver.js` | yt-dlp stream resolving (cache + dedupe) |
 | `src/lrc.js` | LRC parser |
-| `renderer/` | `index.html`, `styles.css` (MD3 tokens/components + desktop presentation), `app.js` (screens + scheme builder + player), `glass-bundle.js` (built), `fonts/` (Google Sans Flex + OFL) |
+| `renderer/` | `index.html` (desktop shell), `styles.css` (MD3 tokens/components + desktop layout), `app.mjs` (screens + scheme builder + player), `shuffle.mjs` (shuffle-order queue), `glass-bundle.js` (built), `fonts/` (Google Sans Flex + OFL) |
 | `glass-src/` | `glass-entry.jsx` — mounts `<LiquidGlass>` (liquid-glass-react) into every `[data-lg]` surface; `npm run build:glass` rebuilds `renderer/glass-bundle.js` |
 | `scripts/probe.js` | Live end-to-end smoke test |
 

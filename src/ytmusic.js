@@ -233,10 +233,29 @@ function normalizeSections(sections) {
 
 // ---------------------------------------------------------------- API
 
+// Search/suggestion caches — mirrors SearchRepository's 80-entry LRU search cache.
+const searchCache = new Map(); // key -> { at, value }
+const SEARCH_CACHE_TTL = 10 * 60 * 1000;
+function cacheGet(map, key, ttl) {
+  const hit = map.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > ttl) { map.delete(key); return null; }
+  map.delete(key); map.set(key, hit); // LRU touch
+  return hit.value;
+}
+function cacheSet(map, key, value, cap = 80) {
+  map.delete(key);
+  map.set(key, { at: Date.now(), value });
+  while (map.size > cap) map.delete(map.keys().next().value);
+}
+
 async function search(query, type = 'song') {
-  const yt = await getYt();
   const allowed = ['song', 'video', 'album', 'artist', 'playlist'];
   const t = allowed.includes(type) ? type : 'song';
+  const cacheKey = `${t}:${query.trim().toLowerCase()}`;
+  const cached = cacheGet(searchCache, cacheKey, SEARCH_CACHE_TTL);
+  if (cached) return cached;
+  const yt = await getYt();
   const result = await yt.music.search(query, { type: t });
   let items = [];
   // Typed searches return contents=[MusicShelf{title, contents:[...]}]
@@ -244,25 +263,58 @@ async function search(query, type = 'song') {
   const getterShelf = result[t === 'video' ? 'videos' : `${t}s`];
   if (getterShelf?.contents?.length) items = normalizeList(getterShelf.contents);
   else items = normalizeList(result.contents || []);
-  return { query, type: t, items };
+  const out = { query, type: t, items };
+  cacheSet(searchCache, cacheKey, out);
+  return out;
 }
 
 async function suggestions(query) {
-  const yt = await getYt();
-  const result = await yt.music.getSearchSuggestions(query);
-  const out = [];
-  const walk = (node) => {
-    if (!node) return;
-    if (typeof node === 'string') { out.push(node); return; }
-    if (Array.isArray(node)) { node.forEach(walk); return; }
-    if (typeof node === 'object') {
-      const txt = textOf(node) || node.text;
-      if (txt && node.type === 'SearchSuggestion') out.push(txt);
-      Object.values(node).forEach(walk);
-    }
-  };
-  walk(result);
-  return [...new Set(out)].slice(0, 10);
+  const q = query.trim();
+  if (!q) return [];
+  const cacheKey = q.toLowerCase();
+  const cached = cacheGet(searchCache, `sugg:${cacheKey}`, SEARCH_CACHE_TTL);
+  if (cached) return cached;
+  // Fast path, mirroring SearchRepository.getSuggestions(): the lightweight
+  // suggestqueries endpoint (firefox client, ds=yt), two hosts tried in order.
+  const hosts = [
+    'https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=',
+    'https://suggestqueries-clients6.youtube.com/complete/search?client=firefox&ds=yt&q=',
+  ];
+  for (const base of hosts) {
+    try {
+      const res = await fetch(base + encodeURIComponent(q), {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36' },
+      });
+      if (!res.ok) continue;
+      const j = await res.json();
+      const arr = Array.isArray(j?.[1]) ? j[1].filter((x) => typeof x === 'string') : [];
+      if (arr.length) {
+        const out = arr.slice(0, 10);
+        cacheSet(searchCache, `sugg:${cacheKey}`, out);
+        return out;
+      }
+    } catch { /* try next host */ }
+  }
+  // Fallback: InnerTube suggestions.
+  try {
+    const yt = await getYt();
+    const result = await yt.music.getSearchSuggestions(query);
+    const out = [];
+    const walk = (node) => {
+      if (!node) return;
+      if (typeof node === 'string') { out.push(node); return; }
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      if (typeof node === 'object') {
+        const txt = textOf(node) || node.text;
+        if (txt && node.type === 'SearchSuggestion') out.push(txt);
+        Object.values(node).forEach(walk);
+      }
+    };
+    walk(result);
+    const deduped = [...new Set(out)].slice(0, 10);
+    cacheSet(searchCache, `sugg:${cacheKey}`, deduped);
+    return deduped;
+  } catch { return []; }
 }
 
 let cachedHomeFeed = null;
