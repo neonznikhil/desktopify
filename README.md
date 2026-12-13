@@ -1,16 +1,17 @@
-# LastWave Desktop (recreation)
+# LastWave Desktop — exact-UI recreation
 
-A comfortable **desktop** recreation of [LastWave](https://github.com/Clash-Projects/LastWave-Native),
-the Android YouTube Music client — rebuilt from scratch for a wide window, keyboard-first
-control, and a local library. Written fresh for this project; **not copied from upstream source**
-and not affiliated with Google, YouTube, Spotify, or the Clash-Projects team.
+A desktop app that reproduces the **LastWave Android app's UI exactly as-is** —
+same screens, same layout, same components, same labels, same Material 3
+Liquid Glass look — running in a phone-sized window. No desktop redesigns, no
+sidebar, no wide layouts: the APK interface verbatim, on your PC.
 
-> Note: the upstream project also ships an official Tauri desktop build
-> ([Clash-Projects/LastWave-Desktop](https://github.com/Clash-Projects/LastWave-Desktop)).
-> This recreation is a lightweight alternative (Electron + vanilla JS, no build step)
-> focused on the everyday listening experience.
+Built from the upstream source (Compose screens in
+[Clash-Projects/LastWave-Native](https://github.com/Clash-Projects/LastWave-Native),
+checked against the official screenshots and `DESIGN.md`/`AGENTS.md` in that repo).
+Original implementation code for desktop (Electron + vanilla JS); UI structure,
+copy, colours and the bundled Google Sans Flex font match upstream.
 
-![Home](docs-home.png)
+![Feed](docs-home.png)
 
 ## Run it
 
@@ -24,112 +25,91 @@ dist\LastWave-Desktop.exe      ← portable, self-contained (includes yt-dlp)
 
 ```powershell
 npm install
-npm start          # Electron desktop app
+npm start          # Electron desktop app (phone-sized window, native frame)
 npm run web        # same UI in your browser at http://127.0.0.1:5173
+npm run package:win   # rebuild dist\LastWave-Desktop.exe
 ```
 
 Requirements: Node 18+. Playback needs `yt-dlp` reachable by the app — in order:
 `LASTWAVE_YTDLP` env var → bundled `vendor\yt-dlp.exe` → `yt-dlp` on PATH →
 `python -m yt_dlp`. Fetch the bundled binary with
-`powershell -ExecutionPolicy Bypass -File scripts\fetch-ytdlp.ps1`
-(or `pip install yt-dlp`).
+`powershell -ExecutionPolicy Bypass -File scripts\fetch-ytdlp.ps1`.
 
-Rebuild the portable exe anytime with `npm run package:win`.
+## The exact UI, screen by screen
 
-## What's inside
-
-| APK feature | Here |
+| Screen (upstream) | Here |
 |---|---|
-| Stream any YouTube Music track/video | ✅ Search + playback of songs & videos (audio) |
-| Home shelves, quick picks, moods/charts | ✅ Home + Explore feeds from YouTube Music |
-| Search songs, albums, artists, playlists, videos | ✅ Tabbed search with live suggestions |
-| Album / artist / playlist pages | ✅ Full detail pages with wide track tables |
-| Synced lyrics (LRCLIB) | ✅ Millisecond-synced, karaoke highlight, click-to-seek, ±offset |
-| Automix / radio | ✅ “Start radio” + Automix queue refill, crossfade |
-| 15-band PEQ + AutoEQ presets | ⚠️ 10-band WebAudio EQ with presets (no headphone database) |
-| Tempo & pitch control | ✅ Speed 0.5×–2×, optional pitch preservation |
-| Sleep timer, skip silence* | ✅ Sleep timer incl. “end of song” (*silence-skip not included) |
-| Library, local & cloud playlists, reordering | ✅ Local library (liked, playlists, history) with drag-reorder; no cloud/account sync |
-| Downloads with `.lrc` lyrics | ✅ Save dialog + `.lrc` sidecar (Electron); browser download in web mode |
-| Material You / Liquid Glass, dynamic theming | ✅ Glass UI, 6 palettes, pure-black & light modes, artwork-driven accent colour |
-| Bit-perfect USB DAC, lossless FLAC addons | ❌ Android/USB-specific — not applicable; Chromium audio output is used |
-| Spotify sync, Canvas, Last.fm, Discord RPC, listen-together | ❌ Not included in this recreation |
-| Android Auto, widgets, lockscreen | ❌ Mobile/OS-specific; desktop gets media keys + tray instead |
+| **Feed tab** — brand header (logo bars + “LastWave”, search, avatar), pinned chips bar (`All`, Podcasts, Feel good, … — live YouTube Music filters), greeting + uppercase date, **Infinite Radio** hero (“MADE FOR YOU”, Play pill), **Quick access** tiles (Liked Songs / Discover / Discover Mix / Infinite Radio), **My genres** (“Tap a vibe to start instant radio”), **Quick picks** (“Trending songs worth playing now”), then home shelves in stacked 28dp container sections | ✅ Identical structure and copy; chips actually filter the feed |
+| **Stats tab** — “Stats” header, “On this device” pill + listen-time pill (headset icon, `0m 32s` format), stats card (big **Plays** number in primaryContainer pill, arrow button, Tracks/Artists/Albums stat pills), **List** card with sort pill (Recent / Most Played / Top Albums / Top Artists), Now Playing row pinned first, date headers | ✅ Same layout; counts come from your real plays on this device |
+| **Library tab** — “Library” header, Liked Songs / History / Downloads rows, playlist rows with collage thumbs, create-playlist FAB + dialog | ✅ Same look; library is local to this device |
+| **Floating dock + mini player** — liquid-glass pill dock (Feed / Stats / Library, active pill expands icon+label), floating mini-player pill above it (artwork, title, accent play circle, next pill) | ✅ Identical |
+| **Full player** — full-bleed artwork, glass chevron/more buttons, “NOW PLAYING” + source label (“Search”, “Home”…), title/artist, like + quote glass circles, wavy seekbar with knob, elapsed / `-remaining` times, centre signal label with HD badge, transport row (prev circle · **Pause** pill · next circle), bottom pills (shuffle · volume/video · repeat) | ✅ Identical; the centre label shows your real resolved format instead of the APK-lab “Hi-Res Lossless” text |
+| **Lyrics (word sync)** — “WORD SYNC • …” header, huge bold lines over blurred artwork, active line white with word-by-word fill, dim past lines, thin seekbar + times + circular transport | ✅ Identical behaviour (source shown as LRCLIB, where the APK shows its provider) |
+| **Queue tab** (in player) — grouped queue rows with drag reorder | ✅ Same pattern |
+| **Playlist / album / artist detail** — full-bleed hero image, glass back/search/more, big title over image, shuffle circle · **Play** pill · radio circle, sort chip, track cards (52dp art, artist • album, duration, primary-coloured overflow, playing ring) | ✅ Identical |
+| **Search** — pill field (“Search YouTube Music.”), back button, tabs (Tracks / Albums / Artists / Playlists / Local), live suggestions with history rows, TOP RESULT card, song rows | ✅ Identical structure |
+| **Settings** — Appearance (Light/Dark/System, accent seeds incl. the **Signature** lime/teal palette `#C9FB00`/`#012226` from `Md3SchemeBuilder.kt`, AMOLED), Audio/AutoEQ, quality, sleep timer, downloads, about | ✅ APK-style grouped rows |
+| **AutoEQ screen** — “AutoEQ” header + master switch, segmented `AutoEQ / PEQ` | `15-Band Graphic`, headphone card (“Choose headphones”), frequency-response chart with EQ/Measured/Target/Corrected legend, Target picker, Bass/Tilt sliders, 15 vertical band sliders | ✅ Same screen; 15 real WebAudio bands + bass/tilt shelves |
+| **Theme engine** — MD3 tonal schemes built from a seed exactly like `generateDynamicScheme` (default seed `#006B58`, accent light `#5ADBBC`), exact dark neutrals (`#0C0C0E` surfaces…), Signature light/dark hard-coded from upstream, artwork-derived dark scheme in the player | ✅ Same tokens; Google Sans Flex variable font bundled (the app's own font file, SIL OFL — see `renderer/fonts/OFL.txt`) |
 
-## Desktop adaptations (what's different from the phone UI)
-
-- **Sidebar navigation** replaces the APK's bottom bar; collapse it with the panel button.
-- **Wide track tables** (title / album / time) and card grids sized for a monitor.
-- **Queue drawer** on the right (`Q`) — drag to reorder, clear, Automix toggle.
-- **Expanded Now Playing** with artwork beside scrolling synced lyrics (`L`/`F`).
-- **Keyboard shortcuts everywhere**: `Space` play/pause, `←/→` seek ±10s, `↑/↓` volume,
-  `N`/`P` next/prev, `S` shuffle, `R` repeat, `M` mute, `Ctrl+K` search, `Esc` close.
-  Fullscreen list under **Shortcuts** (sidebar).
-- **System media keys** + tray icon (Electron), custom window controls, remember-window-size.
-- **Local files**: drag & drop audio files onto the window (or click the hint in the sidebar).
-- **Right-click menus** on any song: play next, add to queue/playlist, start radio,
-  download, copy link, jump to artist/album.
-- Hovering a row (or the next-in-queue) pre-warms stream resolution so clicks start faster.
+Deliberately **not** carried over (they have no desktop equivalent and don't
+change the look): Android status bar, USB bit-perfect DAC and lossless FLAC
+addons, Spotify/Canvas/account sync, Last.fm scrobbling as a network service,
+Discord RPC, Android Auto, widgets, listen-together, podcasts-as-shows UI.
+The official Tauri desktop build also exists upstream
+([LastWave-Desktop](https://github.com/Clash-Projects/LastWave-Desktop));
+this recreation instead keeps the APK interface pixel-faithful in a desktop window.
 
 ## How it works
 
 ```
-main.js (Electron) ──▶ src/server.js (127.0.0.1, ephemeral port) ──▶ renderer/ (static UI)
-                              │
-                              ├─ src/ytmusic.js   youtubei.js → search/home/explore/album/
-                              │                   artist/playlist/up-next (metadata only)
-                              ├─ src/resolver.js  yt-dlp → direct audio URL
-                              │                   (cached 25 min, concurrent resolves deduped)
-                              ├─ /stream/:id      Range-capable audio proxy (same-origin ⇒ EQ works)
-                              └─ LRCLIB           synced lyrics, parsed by src/lrc.js
+main.js (Electron, native frame) ──▶ src/server.js (127.0.0.1, ephemeral port) ──▶ renderer/
+                                         │
+                                         ├─ src/ytmusic.js   youtubei.js: search / home+chips /
+                                         │                   explore / album / artist / playlist / up-next
+                                         ├─ src/resolver.js  yt-dlp → direct audio URL
+                                         │                   (25-min cache, in-flight dedupe, hover/next warm)
+                                         ├─ /stream/:id      Range audio proxy (same-origin ⇒ EQ works)
+                                         └─ LRCLIB           synced lyrics (src/lrc.js parser)
 ```
 
-Serving the UI and audio from the same local origin is deliberate: YouTube's audio
-endpoints send no CORS headers, so a browser `<audio>` element plays fine but WebAudio
-EQ would be blocked. The proxy fixes that and centralises resolution.
+State (liked, playlists, history/stats, queue, settings, EQ) lives in
+localStorage on this device — no account, no telemetry.
 
-State (liked songs, playlists, history, queue, settings, EQ bands) is kept in
-localStorage on your device — no account, no telemetry, no ads.
+**Honest limitations**
 
-### Honest limitations
-
-- **First play of a cold track can take ~5–15 s** while yt-dlp extracts the stream
-  (YouTube-side latency; it varies). Hover-warming, next-track pre-warm and the
-  25-minute URL cache hide most of it after the first play.
-- No YouTube account login/sync in this build — the library is local to this device.
-- Videos play as audio only (like the mobile app's audio mode); the animated
-  “canvas/video background” modes from the APK aren't reproduced.
-- The packaged exe is unsigned, so Windows SmartScreen may warn on first run.
+- First play of a cold track can take ~5–15 s while yt-dlp extracts the stream
+  (YouTube-side latency); hover/next-track warming and the cache hide most of it.
+- Account/library sync is local-only in this build (no YouTube login).
+- Videos play as audio (like the mobile app's audio mode). The centre player
+  label reports the actual resolved format rather than the APK's lab text.
+- The packaged exe is unsigned; SmartScreen may warn on first run.
 
 ## Develop
 
 ```powershell
 npm run check     # syntax-check every JS file
-npm test          # unit tests (parsers, LRC, server health/static)
-npm run probe     # LIVE end-to-end check: search, album, home, radio,
-                  # yt-dlp resolve, stream proxy range fetch, lyrics
-npm run web       # browser build for quick UI work (auto-serves renderer/)
+npm test          # unit tests (parsers, LRC, server)
+npm run probe     # LIVE check: search, album, home, radio, stream proxy, lyrics
+npm run web       # browser build at http://127.0.0.1:5173
 ```
-
-Project layout:
 
 | Path | What |
 |---|---|
-| `main.js` / `preload.js` | Electron shell: window, tray, media keys, save dialog |
-| `src/server.js` | Local API + static + `/stream` proxy + `/download` |
-| `src/ytmusic.js` | YouTube Music metadata (youtubei.js), normalized to plain JSON |
-| `src/resolver.js` | yt-dlp stream resolving with cache + in-flight dedupe |
-| `src/lrc.js` | LRC timestamp parser |
-| `renderer/` | `index.html`, `styles.css`, `app.js` — the whole UI (no build step) |
-| `scripts/probe.js` | Live smoke test against real YouTube Music + LRCLIB |
-| `tests/` | `node:test` suites for parsers and the server |
+| `main.js` / `preload.js` | Electron shell: native-framed phone window, tray, system media keys, save dialog |
+| `src/server.js` | Local API + static UI + `/stream` & `/download` proxies |
+| `src/ytmusic.js` | YouTube Music metadata (youtubei.js), incl. home chips + `applyFilter` |
+| `src/resolver.js` | yt-dlp stream resolving (cache + dedupe) |
+| `src/lrc.js` | LRC parser |
+| `renderer/` | `index.html`, `styles.css` (MD3 tokens/components), `app.js` (screens + scheme builder + player), `fonts/` (Google Sans Flex + OFL) |
+| `scripts/probe.js` | Live end-to-end smoke test |
 
 ## Credits & disclaimer
 
-Inspired by LastWave by Clash-Projects and its acknowledged upstreams
-(Metrolist/InnerTubeX, InnerTune, NewPipeExtractor, LRCLIB, yt-dlp, youtubei.js).
-Educational, non-commercial recreation. This project does not host or distribute
-copyrighted media; it resolves playback from public endpoints like the original.
-All trademarks belong to their respective owners.
-
-License: GPL-3.0 (see `LICENSE`), matching the upstream project's license.
+UI recreation of **LastWave** by Clash-Projects (GPL-3.0 — see `LICENSE`),
+following the upstream repo's `DESIGN.md` (Material 3 tokens, Liquid Glass
+chrome, 4dp rhythm, one focal point per screen). Google Sans Flex © its
+authors, SIL OFL 1.1 (`renderer/fonts/OFL.txt`). Data/metadata via youtubei.js,
+streams via yt-dlp, lyrics via LRCLIB. Educational, non-commercial; not
+affiliated with Google, YouTube, Spotify or the LastWave team, and no media
+is hosted or distributed by this app.

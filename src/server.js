@@ -140,7 +140,7 @@ function createServer() {
     const p = url.pathname;
     try {
       if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'lastwave-desktop' });
-      if (p === '/api/home') return sendJson(res, 200, await ytmusic.home());
+      if (p === '/api/home') return sendJson(res, 200, await ytmusic.home(url.searchParams.get('chip') || undefined));
       if (p === '/api/explore') return sendJson(res, 200, await ytmusic.explore());
       if (p === '/api/search') {
         const q = url.searchParams.get('q') || '';

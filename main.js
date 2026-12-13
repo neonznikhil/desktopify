@@ -99,11 +99,13 @@ function createWindow() {
   const saved = loadBounds();
   mainWindow = new BrowserWindow({
     x: saved?.x, y: saved?.y,
-    width: saved?.width && saved.width >= 900 ? saved.width : 1440,
-    height: saved?.height && saved.height >= 560 ? saved.height : 900,
-    minWidth: 920, minHeight: 580,
-    frame: false,
-    backgroundColor: '#0b0b12',
+    // Exact phone-sized app surface by default (the APK UI is not resized for desktop);
+    // users can enlarge the window and the layout simply gains breathing room.
+    width: saved?.width && saved.width >= 360 ? saved.width : 440,
+    height: saved?.height && saved.height >= 560 ? saved.height : 920,
+    minWidth: 360, minHeight: 560,
+    frame: true,
+    backgroundColor: '#0c0c0e',
     title: 'LastWave Desktop',
     icon: path.join(__dirname, 'renderer', 'icon.png'),
     show: false,

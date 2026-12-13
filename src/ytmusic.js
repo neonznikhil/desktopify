@@ -265,10 +265,20 @@ async function suggestions(query) {
   return [...new Set(out)].slice(0, 10);
 }
 
-async function home() {
+let cachedHomeFeed = null;
+async function home(chipTitle) {
   const yt = await getYt();
-  const feed = await yt.music.getHomeFeed();
-  return { sections: normalizeSections(feed.sections || []) };
+  if (!cachedHomeFeed) cachedHomeFeed = await yt.music.getHomeFeed();
+  const filters = cachedHomeFeed.filters || [];
+  let feed = cachedHomeFeed;
+  if (chipTitle) {
+    const match = filters.find((f) => String(f).toLowerCase() === String(chipTitle).toLowerCase());
+    if (match) {
+      try { feed = await cachedHomeFeed.applyFilter(match); }
+      catch { feed = cachedHomeFeed; }
+    }
+  }
+  return { sections: normalizeSections(feed.sections || []), filters };
 }
 
 async function explore() {
