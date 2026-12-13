@@ -422,3 +422,56 @@ body:not(.has-mini) .toast-root { bottom: 104px; }
 .kbd-grid .kdesc { color: var(--on-surface-variant); font-size: 14px; }
 kbd { font: 600 11px ui-monospace, Consolas, monospace; padding: 4px 7px; border-radius: 6px; background: var(--surface-container-highest); border: 1px solid var(--outline-variant); color: var(--on-surface); }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   DESKTOP PRESENTATION + LIQUID GLASS (liquid-glass-react mounts)
+   The in-app layout above is unchanged; the window is a desktop window:
+   the app surface sits centred over a blurred-artwork backdrop, and the
+   floating chrome (header, chips, dock, mini-player, player glass buttons,
+   sheets, dialogs) is rendered through real LiquidGlass surfaces
+   (renderer/glass-bundle.js). Parents of [data-lg] mounts are transparent
+   so the library surface shows; .lg-mount carries a CSS glass fallback.
+   ══════════════════════════════════════════════════════════════════════════ */
+#stage { padding: 20px 0; }
+#stageBg {
+  background:
+    radial-gradient(900px 520px at 18% 0%, color-mix(in srgb, var(--primary) 26%, transparent), transparent 62%),
+    radial-gradient(820px 560px at 88% 100%, color-mix(in srgb, var(--tertiary) 22%, transparent), transparent 60%),
+    #101114;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(20px) saturate(1.45) brightness(.78);
+  transform: scale(1.12);
+}
+#phone {
+  width: min(460px, 94vw);
+  height: calc(100dvh - 40px);
+  border-radius: 30px;
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 34px 90px rgba(0,0,0,.62), 0 6px 24px rgba(0,0,0,.4);
+}
+@media (max-width: 560px) {
+  #stage { padding: 0; }
+  #phone { width: 100vw; height: 100dvh; border-radius: 0; border: 0; box-shadow: none; }
+}
+/* glass mounts: the mount box itself is the fallback glass surface */
+.lg-mount { position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit; overflow: hidden; backdrop-filter: blur(20px) saturate(1.5); -webkit-backdrop-filter: blur(20px) saturate(1.5); background: color-mix(in srgb, var(--surface-container-high) 55%, transparent); }
+/* hosts become transparent so the LiquidGlass surface is the visible skin */
+.app-header { background: transparent; }
+.chips-bar { background: transparent; }
+.dock-inner { background: transparent; }
+.mini-player { background: transparent; }
+.sheet { background: transparent; }
+.dialog { background: transparent; }
+.glass-btn { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.fp-pill, .fp-play-pill { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.queue-list .trow { background: color-mix(in srgb, var(--surface-container-high) 62%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+/* content above mounts */
+.dock-inner > *:not(.lg-mount), .mini-player > *:not(.lg-mount),
+.chips-bar > *:not(.lg-mount), .app-header > *:not(.lg-mount),
+.glass-btn > *:not(.lg-mount), .fp-pill > *:not(.lg-mount), .fp-play-pill > *:not(.lg-mount),
+.sheet > *:not(.lg-mount), .dialog > *:not(.lg-mount) { position: relative; z-index: 1; }
+.dock-inner, .mini-player, .chips-bar, .dialog { position: relative; }
+.glass-btn, .fp-pill, .fp-play-pill { position: relative; overflow: hidden; }
+.app-header { border-radius: 0 0 24px 24px; }

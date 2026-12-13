@@ -13,6 +13,26 @@ copy, colours and the bundled Google Sans Flex font match upstream.
 
 ![Feed](docs-home.png)
 
+## Desktop presentation & liquid glass
+
+The window is a proper desktop window (1360×860 by default, resizable): the app
+surface sits centred over a blurred-artwork backdrop with the current track's
+artwork bleeding through. **The in-app layout is unchanged** — same Feed/Stats/
+Library tabs, floating dock, mini-player and full player as the APK; there is
+no sidebar and no mobile frame. Shrink the window below ~560px and the panel
+goes full-bleed, exactly like the phone.
+
+Glassmorphism is real, not just CSS blur: the floating chrome — app header,
+pinned chips bar, dock, mini-player, every glass button/pill in the player,
+bottom sheets and dialogs — is rendered through
+**[liquid-glass-react](https://github.com/rdev/liquid-glass-react)**
+(Apple-style SVG displacement refraction, chromatic aberration, configurable
+elasticity/blur/saturation). The library is bundled from `glass-src/` into
+`renderer/glass-bundle.js` with Vite (`npm run build:glass`; the built bundle
+is committed, and `npm run package:win` rebuilds it). Each surface keeps a CSS
+glass fallback, so the UI still looks glassy if the bundle ever fails to load.
+The library is MIT-licensed — see `glass-src/LICENSE-liquid-glass-react.txt`.
+
 ## Run it
 
 **Packaged Windows app (already built):**
@@ -101,7 +121,8 @@ npm run web       # browser build at http://127.0.0.1:5173
 | `src/ytmusic.js` | YouTube Music metadata (youtubei.js), incl. home chips + `applyFilter` |
 | `src/resolver.js` | yt-dlp stream resolving (cache + dedupe) |
 | `src/lrc.js` | LRC parser |
-| `renderer/` | `index.html`, `styles.css` (MD3 tokens/components), `app.js` (screens + scheme builder + player), `fonts/` (Google Sans Flex + OFL) |
+| `renderer/` | `index.html`, `styles.css` (MD3 tokens/components + desktop presentation), `app.js` (screens + scheme builder + player), `glass-bundle.js` (built), `fonts/` (Google Sans Flex + OFL) |
+| `glass-src/` | `glass-entry.jsx` — mounts `<LiquidGlass>` (liquid-glass-react) into every `[data-lg]` surface; `npm run build:glass` rebuilds `renderer/glass-bundle.js` |
 | `scripts/probe.js` | Live end-to-end smoke test |
 
 ## Credits & disclaimer

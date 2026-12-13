@@ -315,6 +315,12 @@ const phoneEl = $('#phone');
 const miniEl = $('#miniPlayer');
 const dockEl = $('#dock');
 const playerEl = $('#fullPlayer');
+/* liquid-glass-react mounts (renderer/glass-bundle.js): renders real
+   LiquidGlass surfaces into [data-lg] placeholders. No-op if bundle absent. */
+function mountGlass(root = document) {
+  try { window.LwGlass?.mountAll(root); } catch { /* CSS glass fallback remains */ }
+}
+const LG = (radius, disp = 48, extra = '') => `<span class="lg-mount" data-lg data-lg-radius="${radius}" data-lg-disp="${disp}" ${extra}></span>`;
 async function api(path) {
   const res = await fetch(path);
   const data = await res.json().catch(() => ({}));
@@ -341,9 +347,6 @@ function applyTheme() {
   currentScheme = buildScheme(state.settings.seed, dark, { signature: state.settings.signature, amoled: state.settings.amoled });
   applyVars(currentScheme);
   document.documentElement.dataset.mode = dark ? 'dark' : 'light';
-  $('#stageBg').style.background = dark
-    ? 'radial-gradient(900px 600px at 50% 0%, #1c1c22, #101114)'
-    : 'radial-gradient(900px 600px at 50% 0%, #2a2d33, #101114)';
   save();
 }
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
@@ -386,7 +389,7 @@ async function applyArtworkScheme(track) {
   state.artworkSeed = seed;
   state.artworkScheme = seed ? buildScheme(seed, true, { signature: false, amoled: state.settings.amoled }) : null;
   if (playerEl && !playerEl.hidden) paintPlayerScheme();
-  if (track.thumbnail) $('#stageBg').style.backgroundImage = `url("${track.thumbnail}")`;
+  if (track.thumbnail) $('#stageBg').style.backgroundImage = `linear-gradient(rgba(8,8,12,.52),rgba(8,8,12,.72)), url("${hiResThumb(track.thumbnail)}")`;
 }
 function paintPlayerScheme() {
   const scheme = state.artworkScheme || currentScheme;
@@ -764,7 +767,7 @@ const TABS = [
 ];
 const TAB_SCREENS = ['feed', 'stats', 'library'];
 function renderDock() {
-  dockEl.innerHTML = `<div class="dock-inner">${TABS.map((t) => `
+  dockEl.innerHTML = `<div class="dock-inner">${LG(32, 52)}${TABS.map((t) => `
     <button class="dock-item ${state.tab === t.id ? 'selected' : ''}" data-action="tab" data-tab="${t.id}" aria-label="${t.label}">${icon(t.icon, 24)}<span class="dock-label">${t.label}</span></button>`).join('')}</div>`;
 }
 function syncChrome() {
@@ -778,11 +781,12 @@ function syncChrome() {
   document.body.classList.toggle('is-paused', audio.paused);
   if (showMini) renderMiniPlayer();
   if (showDock) renderDock();
+  mountGlass(document);
 }
 function renderMiniPlayer() {
   const t = state.current;
   if (!t) return;
-  miniEl.innerHTML = `
+  miniEl.innerHTML = `${LG(28, 48)}
     <img src="${esc(t.thumbnail || 'icon.svg')}" alt="" onerror="this.onerror=null;this.src='icon.svg'">
     <div class="texts"><div class="tt">${esc(t.title)}</div><div class="ts">${esc(t.artistText || '')}</div></div>
     <button class="mini-play" data-action="toggle-play" aria-label="Play or pause">${icon(audio.paused ? 'play' : 'pause', 22)}</button>
@@ -812,7 +816,7 @@ function renderMiniPlayerSafe() { /* player open: mini hidden anyway */ }
 /* ─────────────────────────── shared components ─────────────────────────── */
 const avatarHTML = () => `<span class="avatar"><span class="avatar-inner">${icon('person', 20)}</span></span>`;
 function headerHTML({ title, brand = false, back = false, actions = '' }) {
-  return `<div class="app-header"><div class="header-row">
+  return `<div class="app-header">${LG(24, 36)}<div class="header-row">
     ${back ? `<button class="icon-btn back-btn" data-action="back" aria-label="Back">${icon('arrowBack', 20)}</button>` : ''}
     <div class="header-title">${brand ? `${logoSvg(36)}<span class="brand-title">LastWave</span>` : `<span class="screen-title">${esc(title)}</span>`}</div>
     <div class="header-actions">${actions}</div>
@@ -935,6 +939,7 @@ function renderScreen(restoreScroll = false) {
   };
   (renderers[state.screen.name] || renderFeed)();
   syncChrome();
+  mountGlass(document);
   if (restoreScroll) {
     requestAnimationFrame(() => {
       const el = $('#currentScreen');
@@ -1051,7 +1056,7 @@ function renderChipsBar(filters) {
   const host = $('#feedChips');
   if (!host) return;
   if (!filters?.length) { host.innerHTML = ''; return; }
-  host.innerHTML = `<div class="chips-strip"><div class="chips-bar">
+  host.innerHTML = `<div class="chips-strip"><div class="chips-bar">${LG(20, 36)}
     <button class="chip ${!state.feedChip ? 'selected' : ''}" data-action="feed-chip" data-chip="">All</button>
     ${filters.map((f) => `<button class="chip ${state.feedChip === f ? 'selected' : ''}" data-action="feed-chip" data-chip="${esc(f)}">${esc(f)}</button>`).join('')}
   </div></div>`;
@@ -1816,7 +1821,8 @@ function bindVerticalSliders() {
 function openSheet(html) {
   closeSheet();
   const root = $('#sheetRoot');
-  root.innerHTML = `<div class="scrim" data-action="close-sheet"></div><div class="sheet" role="dialog"><div class="sheet-handle"></div>${html}</div>`;
+  root.innerHTML = `<div class="scrim" data-action="close-sheet"></div><div class="sheet" role="dialog">${LG(28, 42)}<div class="sheet-handle"></div>${html}</div>`;
+  mountGlass(root);
   const sheet = root.querySelector('.sheet');
   sheet.addEventListener('click', (e) => e.stopPropagation());
   root.querySelector('.scrim').addEventListener('click', closeSheet);
@@ -1855,7 +1861,8 @@ function openTrackMenu(track, list = 'view', idx = -1) {
 function openDialog(html) {
   closeSheet();
   const root = $('#sheetRoot');
-  root.innerHTML = `<div class="scrim"></div><div class="dialog-wrap"><div class="dialog" role="dialog">${html}</div></div>`;
+  root.innerHTML = `<div class="scrim"></div><div class="dialog-wrap"><div class="dialog" role="dialog">${LG(24, 42)}${html}</div></div>`;
+  mountGlass(root);
   root.querySelector('.scrim').addEventListener('click', closeSheet);
   return root.querySelector('.dialog');
 }
@@ -2056,9 +2063,9 @@ function renderFullPlayer() {
     <div class="fp-scrim"></div>
     <div class="fp-pane" id="paneNow" ${state.playerTab === 'now' ? '' : 'hidden'}>
       <div class="fp-top">
-        <button class="glass-btn" data-action="player-close" aria-label="Minimise player">${icon('chevD', 24)}</button>
+        <button class="glass-btn" data-action="player-close" aria-label="Minimise player">${LG(999, 34)}${icon('chevD', 24)}</button>
         <div class="center"><div class="now-playing">Now Playing</div><div class="source">${esc(state.currentSource || 'LastWave')}</div></div>
-        <button class="glass-btn" data-action="player-more" aria-label="More options">${icon('moreVert', 22)}</button>
+        <button class="glass-btn" data-action="player-more" aria-label="More options">${LG(999, 34)}${icon('moreVert', 22)}</button>
       </div>
       <div class="fp-spacer"></div>
       <div class="fp-lower">
@@ -2068,8 +2075,8 @@ function renderFullPlayer() {
             <div class="fp-artist">${artistLinksHTML(t)}</div>
           </div>
           <div class="fp-side-actions">
-            <button class="glass-btn ${isLiked(t.id) ? 'liked' : ''}" data-action="player-like" data-like-current aria-label="Like">${icon(isLiked(t.id) ? 'heart' : 'heartOutline', 22)}</button>
-            <button class="glass-btn ${state.playerTab === 'lyrics' ? 'active' : ''}" data-action="player-tab" data-ptab="lyrics" aria-label="Lyrics">${icon('quote', 21)}</button>
+            <button class="glass-btn ${isLiked(t.id) ? 'liked' : ''}" data-action="player-like" data-like-current aria-label="Like">${LG(999, 34)}${icon(isLiked(t.id) ? 'heart' : 'heartOutline', 22)}</button>
+            <button class="glass-btn ${state.playerTab === 'lyrics' ? 'active' : ''}" data-action="player-tab" data-ptab="lyrics" aria-label="Lyrics">${LG(999, 34)}${icon('quote', 21)}</button>
           </div>
         </div>
         <div class="wave-wrap">
@@ -2081,46 +2088,46 @@ function renderFullPlayer() {
           </div>
         </div>
         <div class="fp-transport">
-          <button class="glass-btn round" data-action="prev" aria-label="Previous">${icon('skipPrev', 26)}</button>
-          <button class="fp-play-pill" data-action="toggle-play"><span class="play-toggle-icon" data-icon-size="24">${icon(audio.paused ? 'play' : 'pause', 24)}</span><span class="play-pill-label">${audio.paused ? 'Play' : 'Pause'}</span></button>
-          <button class="glass-btn round" data-action="next" aria-label="Next">${icon('skipNext', 26)}</button>
+          <button class="glass-btn round" data-action="prev" aria-label="Previous">${LG(999, 40)}${icon('skipPrev', 26)}</button>
+          <button class="fp-play-pill" data-action="toggle-play">${LG(999, 44)}<span class="play-toggle-icon" data-icon-size="24">${icon(audio.paused ? 'play' : 'pause', 24)}</span><span class="play-pill-label">${audio.paused ? 'Play' : 'Pause'}</span></button>
+          <button class="glass-btn round" data-action="next" aria-label="Next">${LG(999, 40)}${icon('skipNext', 26)}</button>
         </div>
         <div class="vol-slider-row" id="volRow" hidden>
           <button class="glass-btn" data-action="mute" style="width:40px;height:40px" aria-label="Mute">${icon('volume', 20)}</button>
           <input type="range" id="fpVolume" min="0" max="100" value="${Math.round((audio.muted ? 0 : audio.volume) * 100)}" style="flex:1" aria-label="Volume">
         </div>
         <div class="fp-bottom-row">
-          <button class="fp-pill shuffle-btn ${state.shuffle ? 'active' : ''}" data-action="shuffle" aria-label="Shuffle">${icon('shuffle', 21)}</button>
-          <div class="fp-pill" style="gap:22px">
+          <button class="fp-pill shuffle-btn ${state.shuffle ? 'active' : ''}" data-action="shuffle" aria-label="Shuffle">${LG(999, 40)}${icon('shuffle', 21)}</button>
+          <div class="fp-pill" style="gap:22px">${LG(999, 40)}
             <button data-action="toggle-volume" aria-label="Volume">${icon('volume', 21)}</button>
             <button data-action="player-canvas" aria-label="Canvas">${icon('video', 21)}</button>
           </div>
-          <button class="fp-pill repeat-btn ${state.repeat !== 'off' ? 'active' : ''}" data-action="repeat" aria-label="Repeat">${icon('repeat', 21)}${state.repeat === 'one' ? '<span style="position:absolute;top:5px;right:38%;font-size:10px;font-weight:800">1</span>' : ''}</button>
+          <button class="fp-pill repeat-btn ${state.repeat !== 'off' ? 'active' : ''}" data-action="repeat" aria-label="Repeat">${LG(999, 40)}${icon('repeat', 21)}${state.repeat === 'one' ? '<span style="position:absolute;top:5px;right:38%;font-size:10px;font-weight:800">1</span>' : ''}</button>
         </div>
       </div>
     </div>
     <div class="fp-pane" id="paneLyrics" ${state.playerTab === 'lyrics' ? '' : 'hidden'}>
       <div class="fp-top">
-        <button class="glass-btn" data-action="player-tab" data-ptab="now" aria-label="Back to player">${icon('arrowBack', 21)}</button>
+        <button class="glass-btn" data-action="player-tab" data-ptab="now" aria-label="Back to player">${LG(999, 34)}${icon('arrowBack', 21)}</button>
         <div class="center"><div class="now-playing" style="font-size:11px">Word Sync • LRCLIB</div></div>
-        <button class="glass-btn" data-action="player-more" aria-label="More options">${icon('moreVert', 22)}</button>
+        <button class="glass-btn" data-action="player-more" aria-label="More options">${LG(999, 34)}${icon('moreVert', 22)}</button>
       </div>
       <div class="lyrics-scroll" id="lyricsScroll"></div>
       <div class="lyrics-foot">
         <div class="thin-seek" id="thinSeek"><div class="track"></div><div class="fill" id="thinFill"></div><div class="knob" id="thinKnob"></div></div>
         <div class="times"><span id="lyrCur">0:00</span><span id="lyrRem">-0:00</span></div>
         <div class="lyrics-transport">
-          <button class="glass-btn" data-action="prev" aria-label="Previous">${icon('skipPrev', 24)}</button>
-          <button class="glass-btn play" data-action="toggle-play" aria-label="Play or pause"><span class="play-toggle-icon" data-icon-size="28">${icon(audio.paused ? 'play' : 'pause', 28)}</span></button>
-          <button class="glass-btn" data-action="next" aria-label="Next">${icon('skipNext', 24)}</button>
+          <button class="glass-btn" data-action="prev" aria-label="Previous">${LG(999, 38)}${icon('skipPrev', 24)}</button>
+          <button class="glass-btn play" data-action="toggle-play" aria-label="Play or pause">${LG(999, 44)}<span class="play-toggle-icon" data-icon-size="28">${icon(audio.paused ? 'play' : 'pause', 28)}</span></button>
+          <button class="glass-btn" data-action="next" aria-label="Next">${LG(999, 38)}${icon('skipNext', 24)}</button>
         </div>
       </div>
     </div>
     <div class="fp-pane" id="paneQueue" ${state.playerTab === 'queue' ? '' : 'hidden'}>
       <div class="queue-pane-head">
-        <button class="glass-btn" data-action="player-tab" data-ptab="now" aria-label="Back to player">${icon('arrowBack', 21)}</button>
+        <button class="glass-btn" data-action="player-tab" data-ptab="now" aria-label="Back to player">${LG(999, 34)}${icon('arrowBack', 21)}</button>
         <div style="flex:1;min-width:0"><div class="qt">Queue</div><div class="qs" id="queueSub"></div></div>
-        <button class="glass-btn" data-action="player-more" aria-label="More options">${icon('moreVert', 22)}</button>
+        <button class="glass-btn" data-action="player-more" aria-label="More options">${LG(999, 34)}${icon('moreVert', 22)}</button>
       </div>
       <div class="queue-list" id="queueList"></div>
     </div>`;
@@ -2141,7 +2148,8 @@ function renderFullPlayer() {
   }
   syncTransportButtons();
   updatePlayerTimes();
-  requestAnimationFrame(() => drawWave(true));
+  mountGlass(playerEl);
+  requestAnimationFrame(() => { mountGlass(playerEl); drawWave(true); });
 }
 function updatePlayerTimes() {
   const dur = audio.duration || state.current?.durationSec || 0;
@@ -2207,6 +2215,7 @@ function switchPlayerTab(tab) {
   });
   if (tab === 'lyrics') { renderLyrics(); updateLyrics(true); }
   if (tab === 'queue') renderQueuePane();
+  mountGlass(playerEl);
   if (tab === 'now') requestAnimationFrame(() => drawWave(true));
 }
 function syncPlayerInfo() {

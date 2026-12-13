@@ -12,14 +12,20 @@
     "probe": "node scripts/probe.js",
     "test": "node --test tests/normalize.test.js tests/server.test.js",
     "check": "node scripts/check.js",
-    "package:win": "electron-builder --win portable --x64"
+    "build:glass": "vite build --config glass-src/vite.config.js",
+    "package:win": "npm run build:glass && electron-builder --win portable --x64"
   },
   "dependencies": {
+    "liquid-glass-react": "^1.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "youtubei.js": "^14.0.0"
   },
   "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
     "electron": "^33.4.11",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "vite": "^6.4.6"
   },
   "build": {
     "appId": "in.clashprojects.lastwave.desktop.recreation",
@@ -37,7 +43,10 @@
       "icon": "renderer/icon.ico"
     },
     "extraResources": [
-      { "from": "vendor/yt-dlp.exe", "to": "yt-dlp.exe" }
+      {
+        "from": "vendor/yt-dlp.exe",
+        "to": "yt-dlp.exe"
+      }
     ]
   }
 }
