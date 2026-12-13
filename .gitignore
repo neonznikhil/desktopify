@@ -1,0 +1,8 @@
+node_modules/
+dist/
+vendor/
+*.tgz
+shapes*.out.txt
+shapes.out.txt
+streamurl.txt
+native-tree.txt

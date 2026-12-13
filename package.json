@@ -1,0 +1,43 @@
+{
+  "name": "lastwave-desktop",
+  "version": "1.0.0",
+  "description": "LastWave Desktop — a comfortable desktop recreation of the LastWave Android YouTube Music client (original code, not copied from upstream).",
+  "author": "LastWave Desktop recreation contributors",
+  "main": "main.js",
+  "license": "GPL-3.0-only",
+  "type": "commonjs",
+  "scripts": {
+    "start": "electron .",
+    "web": "node src/server.js",
+    "probe": "node scripts/probe.js",
+    "test": "node --test tests/normalize.test.js tests/server.test.js",
+    "check": "node scripts/check.js",
+    "package:win": "electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "youtubei.js": "^14.0.0"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "in.clashprojects.lastwave.desktop.recreation",
+    "productName": "LastWave Desktop",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "src/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "artifactName": "LastWave-Desktop.exe",
+      "icon": "renderer/icon.ico"
+    },
+    "extraResources": [
+      { "from": "vendor/yt-dlp.exe", "to": "yt-dlp.exe" }
+    ]
+  }
+}

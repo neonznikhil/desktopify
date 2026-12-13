@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en" data-theme="glass-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LastWave Desktop</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" class="app">
+  <!-- ───────────────── Sidebar (desktop replaces the APK bottom nav) ───────────────── -->
+  <aside id="sidebar" class="sidebar">
+    <div class="brand">
+      <img class="brand-icon" src="icon.svg" alt="" width="34" height="34">
+      <div class="brand-text">
+        <div class="brand-name">LastWave</div>
+        <div class="brand-sub">Desktop</div>
+      </div>
+      <button id="sidebarCollapse" class="icon-btn" title="Collapse sidebar" aria-label="Collapse sidebar"></button>
+    </div>
+
+    <nav class="side-nav" id="sideNav">
+      <button class="nav-item" data-nav="home" data-icon="home"><span>Home</span></button>
+      <button class="nav-item" data-nav="explore" data-icon="compass"><span>Explore</span></button>
+      <button class="nav-item" data-nav="search" data-icon="search"><span>Search</span><kbd>Ctrl K</kbd></button>
+
+      <div class="nav-sep"></div>
+      <div class="nav-label">Your library</div>
+      <button class="nav-item" data-nav="liked" data-icon="heart"><span>Liked songs</span><span class="nav-count" id="likedCount"></span></button>
+      <button class="nav-item" data-nav="history" data-icon="history"><span>History</span></button>
+      <button class="nav-item" data-nav="downloads" data-icon="download"><span>Downloads</span></button>
+
+      <div class="nav-sep"></div>
+      <div class="nav-label-row">
+        <span class="nav-label">Playlists</span>
+        <button class="icon-btn small" id="newPlaylistBtn" title="New playlist" aria-label="New playlist"></button>
+      </div>
+      <div id="playlistList" class="playlist-list"></div>
+
+      <div class="nav-sep"></div>
+      <button class="nav-item" data-nav="eq" data-icon="sliders"><span>EQ &amp; Audio</span></button>
+      <button class="nav-item" data-nav="settings" data-icon="gear"><span>Settings</span></button>
+      <button class="nav-item" id="shortcutsNav" data-icon="keyboard"><span>Shortcuts</span></button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="local-drop-hint" id="localDropHint">Drop audio files anywhere<br>to play them locally</div>
+    </div>
+  </aside>
+
+  <!-- ───────────────── Main column ───────────────── -->
+  <div class="main-col">
+    <header id="topbar" class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="backBtn" title="Back" aria-label="Back"></button>
+        <button class="icon-btn" id="fwdBtn" title="Forward" aria-label="Forward"></button>
+      </div>
+      <div class="search-wrap">
+        <span class="search-icon" id="searchIcon"></span>
+        <input id="searchInput" type="search" placeholder="Search songs, albums, artists, playlists…" autocomplete="off" spellcheck="false">
+        <kbd id="searchKbd">Ctrl K</kbd>
+        <div id="suggestBox" class="suggest-box" hidden></div>
+      </div>
+      <div class="topbar-right">
+        <button class="icon-btn" id="queueToggleTop" title="Queue (Q)" aria-label="Toggle queue"></button>
+        <button class="icon-btn" id="themeQuickBtn" title="Cycle theme" aria-label="Cycle theme"></button>
+        <div class="window-controls" id="windowControls">
+          <button class="win-btn" data-win="min" title="Minimise" aria-label="Minimise"></button>
+          <button class="win-btn" data-win="max" title="Maximise" aria-label="Maximise"></button>
+          <button class="win-btn danger" data-win="close" title="Close" aria-label="Close"></button>
+        </div>
+      </div>
+    </header>
+
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+
+  <!-- ───────────────── Queue drawer ───────────────── -->
+  <aside id="queueDrawer" class="queue-drawer" hidden>
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-title">Queue</div>
+        <div class="drawer-sub" id="queueSub">Nothing playing yet</div>
+      </div>
+      <button class="icon-btn" id="queueClose" title="Close queue" aria-label="Close queue"></button>
+    </div>
+    <div class="queue-tools">
+      <label class="switch-row"><span>Automix radio</span>
+        <span class="switch"><input type="checkbox" id="automixToggle"><span class="track"></span></span>
+      </label>
+      <button class="btn ghost small" id="radioBtn">Start radio from this song</button>
+      <button class="btn ghost small danger-text" id="clearQueueBtn">Clear</button>
+    </div>
+    <div id="queueList" class="queue-list"></div>
+    <div class="drawer-foot">Drag to reorder · Right-click a song for more actions</div>
+  </aside>
+
+  <!-- ───────────────── Now playing (expanded) ───────────────── -->
+  <section id="nowPlaying" class="now-playing" hidden>
+    <div class="np-bg" id="npBg"></div>
+    <div class="np-top">
+      <button class="icon-btn glass" id="npClose" title="Close (Esc)" aria-label="Close now playing"></button>
+      <div class="np-top-title">Now playing</div>
+      <div class="np-top-actions">
+        <button class="btn ghost small" id="npSpeedBtn" title="Playback speed">1.0×</button>
+        <button class="btn ghost small" id="npSleepBtn" title="Sleep timer">Timer</button>
+      </div>
+    </div>
+    <div class="np-body">
+      <div class="np-left">
+        <img id="npArt" class="np-art" alt="">
+        <div class="np-meta">
+          <div id="npTitle" class="np-title"></div>
+          <div id="npArtist" class="np-artist"></div>
+          <div id="npAlbum" class="np-album"></div>
+        </div>
+        <div class="np-actions">
+          <button class="icon-btn glass lg" id="npLike" title="Like" aria-label="Like"></button>
+          <button class="icon-btn glass lg" id="npDownload" title="Download" aria-label="Download"></button>
+          <button class="icon-btn glass lg" id="npRadio" title="Start radio" aria-label="Start radio"></button>
+          <button class="icon-btn glass lg" id="npQueueBtn" title="Queue" aria-label="Queue"></button>
+        </div>
+        <div class="np-controls">
+          <button class="icon-btn lg" id="npShuffle" title="Shuffle (S)" aria-label="Shuffle"></button>
+          <button class="icon-btn xl" id="npPrev" title="Previous (P)" aria-label="Previous"></button>
+          <button class="play-btn xl" id="npPlay" title="Play/Pause (Space)" aria-label="Play or pause"></button>
+          <button class="icon-btn xl" id="npNext" title="Next (N)" aria-label="Next"></button>
+          <button class="icon-btn lg" id="npRepeat" title="Repeat (R)" aria-label="Repeat"></button>
+        </div>
+        <div class="np-seekrow">
+          <span id="npCur" class="time">0:00</span>
+          <input id="npSeek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+          <span id="npDur" class="time">0:00</span>
+        </div>
+      </div>
+      <div class="np-right">
+        <div class="np-tabs">
+          <button class="tab active" data-np-tab="lyrics">Lyrics</button>
+          <button class="tab" data-np-tab="upnext">Up next</button>
+          <span class="np-lyric-tools">
+            <button class="btn ghost small" id="lyricOffsetMinus" title="Lyrics offset −0.5s">−0.5s</button>
+            <span id="lyricOffsetVal">0.0s</span>
+            <button class="btn ghost small" id="lyricOffsetPlus" title="Lyrics offset +0.5s">+0.5s</button>
+          </span>
+        </div>
+        <div id="npLyrics" class="np-lyrics"></div>
+        <div id="npUpNext" class="np-upnext" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────────── Player bar ───────────────── -->
+  <footer id="playerbar" class="playerbar">
+    <div class="pb-left">
+      <img id="pbArt" class="pb-art" alt="" width="56" height="56">
+      <div class="pb-meta">
+        <div id="pbTitle" class="pb-title">Nothing playing</div>
+        <div id="pbArtist" class="pb-artist">Pick a song to get started</div>
+      </div>
+      <button class="icon-btn" id="pbLike" title="Like" aria-label="Like"></button>
+      <button class="icon-btn" id="pbExpand" title="Now playing (F)" aria-label="Expand now playing"></button>
+    </div>
+    <div class="pb-center">
+      <div class="pb-controls">
+        <button class="icon-btn" id="pbShuffle" title="Shuffle (S)" aria-label="Shuffle"></button>
+        <button class="icon-btn" id="pbPrev" title="Previous (P)" aria-label="Previous"></button>
+        <button class="play-btn" id="pbPlay" title="Play/Pause (Space)" aria-label="Play or pause"></button>
+        <button class="icon-btn" id="pbNext" title="Next (N)" aria-label="Next"></button>
+        <button class="icon-btn" id="pbRepeat" title="Repeat (R)" aria-label="Repeat"></button>
+      </div>
+      <div class="pb-seekrow">
+        <span id="pbCur" class="time">0:00</span>
+        <input id="pbSeek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+        <span id="pbDur" class="time">0:00</span>
+      </div>
+    </div>
+    <div class="pb-right">
+      <button class="icon-btn" id="pbLyrics" title="Lyrics (L)" aria-label="Lyrics"></button>
+      <button class="icon-btn" id="pbSleep" title="Sleep timer" aria-label="Sleep timer"></button>
+      <button class="icon-btn" id="pbQueue" title="Queue (Q)" aria-label="Toggle queue"></button>
+      <span class="vol-wrap">
+        <button class="icon-btn" id="pbMute" title="Mute (M)" aria-label="Mute"></button>
+        <input id="pbVolume" type="range" min="0" max="100" value="80" aria-label="Volume">
+      </span>
+    </div>
+  </footer>
+</div>
+
+<div id="ctxMenu" class="ctx-menu" hidden></div>
+<div id="modalRoot"></div>
+<div id="toastRoot" class="toast-root"></div>
+<div id="dropOverlay" class="drop-overlay" hidden>Drop audio files to play</div>
+<input id="localFileInput" type="file" accept="audio/*" multiple hidden>
+
+<audio id="audio" preload="metadata"></audio>
+<script type="module" src="app.js"></script>
+</body>
+</html>
