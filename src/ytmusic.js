@@ -1,20 +1,24 @@
 'use strict';
 /*
  * YouTube Music metadata layer (search / home / albums / artists / playlists / automix).
- * Uses youtubei.js purely for metadata. Stream URLs are resolved separately
- * (see resolver.js) because youtubei's player deciphering is unreliable.
+ * Uses youtubei.js for metadata (stream URLs are resolved in resolver.js,
+ * which also uses youtubei's decipher as its fast path).
  * All functions return plain JSON-safe objects for the renderer.
  */
-const { Innertube, UniversalCache } = require('youtubei.js');
-
+// youtubei.js v18 is ESM-only: Electron 33's Node 20 cannot require() it
+// (ERR_REQUIRE_ESM killed the packaged app at startup). Load lazily via
+// dynamic import() instead — the first API call pays the module load.
 let ytPromise = null;
 function getYt() {
   if (!ytPromise) {
-    ytPromise = Innertube.create({
-      cache: new UniversalCache(false),
-      generate_session_locally: true,
-      retrieve_player: false,
-    });
+    ytPromise = (async () => {
+      const { Innertube, UniversalCache } = await import('youtubei.js');
+      return Innertube.create({
+        cache: new UniversalCache(false),
+        generate_session_locally: true,
+        retrieve_player: false,
+      });
+    })().catch((e) => { ytPromise = null; throw e; });
   }
   return ytPromise;
 }

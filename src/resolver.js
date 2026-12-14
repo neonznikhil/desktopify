@@ -147,7 +147,7 @@ async function getFastYt() {
   if (fastYt) return fastYt;
   if (!fastYtPromise) {
     fastYtPromise = (async () => {
-      const { Innertube, UniversalCache, Platform } = require('youtubei.js');
+      const { Innertube, UniversalCache, Platform } = await import('youtubei.js');
       if (Platform?.shim) {
         Platform.shim.eval = async (data) => new Function(data.output)();
       }
