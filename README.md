@@ -41,11 +41,18 @@ The library is MIT-licensed — see `glass-src/LICENSE-liquid-glass-react.txt`.
 
 ## Run it
 
-**Packaged Windows app (already built):**
+**Install on Windows (recommended):**
 
 ```text
-dist\LastWave-Desktop.exe      ← portable, self-contained (includes yt-dlp)
+dist\Desktopify-Setup.exe      ← installer: per-user install, Desktop +
+                                  Start-menu shortcuts, uninstall entry
+                                  in Settings → Apps (includes yt-dlp)
 ```
+
+The installer is unsigned, so SmartScreen may show “Windows protected your
+PC” — click **More info → Run anyway** on first run. (Older portable builds
+like `dist\Desktopify.exe` from `npm run package:portable` just run in place
+with no installation or shortcuts.)
 
 **From source:**
 
@@ -53,7 +60,8 @@ dist\LastWave-Desktop.exe      ← portable, self-contained (includes yt-dlp)
 npm install
 npm start          # Electron desktop app (native frame, desktop window)
 npm run web        # same UI in your browser at http://127.0.0.1:5173
-npm run package:win   # rebuild dist\LastWave-Desktop.exe
+npm run package:win   # rebuild dist\Desktopify-Setup.exe (installer)
+npm run package:portable   # portable Desktopify.exe instead
 ```
 
 Requirements: Node 18+. Playback needs `yt-dlp` reachable by the app — in order:

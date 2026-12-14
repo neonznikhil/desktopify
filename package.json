@@ -13,7 +13,8 @@
     "test": "node --test tests/normalize.test.js tests/server.test.js tests/recommend.test.js tests/shuffle.test.mjs",
     "check": "node scripts/check.js",
     "build:glass": "vite build --config glass-src/vite.config.js",
-    "package:win": "npm run build:glass && electron-builder --win portable --x64"
+    "package:win": "npm run build:glass && electron-builder --win nsis --x64",
+    "package:portable": "npm run build:glass && electron-builder --win portable --x64"
   },
   "dependencies": {
     "liquid-glass-react": "^1.1.1",
@@ -38,9 +39,20 @@
       "package.json"
     ],
     "win": {
-      "target": "portable",
-      "artifactName": "Desktopify.exe",
+      "target": "nsis",
+      "artifactName": "Desktopify-Setup.exe",
       "icon": "renderer/icon.ico"
+    },
+    "nsis": {
+      "perMachine": false,
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Desktopify",
+      "uninstallDisplayName": "Desktopify",
+      "deleteAppDataOnUninstall": false
     },
     "extraResources": [
       {
