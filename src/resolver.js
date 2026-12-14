@@ -134,6 +134,64 @@ const urlCache = new Map(); // `${id}|${quality}` -> { url, expiresAt }
 const inFlight = new Map(); // same key -> Promise<url> (dedupe hover-warm + click)
 const CACHE_TTL_MS = 25 * 60 * 1000;
 
+/*
+ * Fast path: youtubei.js v18 deciphering (~1s) instead of a full yt-dlp
+ * extraction (~12-20s). Requires a JS evaluator shim (the guide's snippet).
+ * Every fast URL is validated with a 1-byte range fetch before use; on any
+ * failure (403 n-challenge, extraction error, timeout) we fall back to the
+ * yt-dlp path below, which remains authoritative on `force` retries.
+ */
+let fastYt = null;
+let fastYtPromise = null;
+async function getFastYt() {
+  if (fastYt) return fastYt;
+  if (!fastYtPromise) {
+    fastYtPromise = (async () => {
+      const { Innertube, UniversalCache, Platform } = require('youtubei.js');
+      if (Platform?.shim) {
+        Platform.shim.eval = async (data) => new Function(data.output)();
+      }
+      const yt = await Innertube.create({
+        cache: new UniversalCache(true),
+        generate_session_locally: true,
+        retrieve_player: true,
+      });
+      fastYt = yt;
+      return yt;
+    })().catch((e) => { fastYtPromise = null; throw e; });
+  }
+  return fastYtPromise;
+}
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+async function fastResolve(videoId, quality) {
+  const yt = await getFastYt();
+  const info = await yt.music.getInfo(videoId);
+  const fmt = info.chooseFormat({ type: 'audio', quality: quality === 'low' ? 'worst' : 'best' });
+  if (!fmt) throw new Error('no audio format from fast path');
+  const url = await fmt.decipher(yt.session.player);
+  if (!url || !String(url).startsWith('http')) throw new Error('decipher returned no URL');
+  // Validate: a deciphered URL whose n-challenge wasn't solved 403s here.
+  const res = await fetch(url, {
+    headers: {
+      Range: 'bytes=0-0',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36',
+    },
+    signal: AbortSignal.timeout(8000),
+  });
+  // Drain so the connection can be reused.
+  try { await res.body?.cancel(); } catch { /* ignore */ }
+  if (res.status !== 206 && res.status !== 200) throw new Error(`fast URL validation failed: HTTP ${res.status}`);
+  return url;
+}
+
 async function resolveStreamUrl(videoId, quality = 'high', force = false, opts = {}) {
   const priority = opts.priority === 'low' ? 'low' : 'fg';
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId || '')) throw new Error(`Invalid video id: ${videoId}`);
@@ -143,6 +201,13 @@ async function resolveStreamUrl(videoId, quality = 'high', force = false, opts =
   if (!force && hit && hit.expiresAt > Date.now()) return hit.url;
   if (!force && inFlight.has(key)) return inFlight.get(key);
   const promise = (async () => {
+    if (!force) {
+      try {
+        const fastUrl = await withTimeout(fastResolve(videoId, quality), 10000, 'fast resolve');
+        urlCache.set(key, { url: fastUrl, expiresAt: Date.now() + CACHE_TTL_MS });
+        return fastUrl;
+      } catch { /* fall through to yt-dlp */ }
+    }
     const runResolve = (url) => withYtDlp(buildResolveArgs(fmt, url), 30000, priority);
     let out;
     try {
@@ -184,4 +249,9 @@ async function downloadInfo(videoId) {
 
 function clearCache() { urlCache.clear(); }
 
-module.exports = { resolveStreamUrl, downloadInfo, candidateCommands, clearCache, QUALITY_FORMATS, buildResolveArgs };
+/** Pre-create the fast-decipher session (player JS extraction ~2-9s once). */
+function warmFastSession() {
+  getFastYt().catch(() => { /* yt-dlp path remains available */ });
+}
+
+module.exports = { resolveStreamUrl, downloadInfo, candidateCommands, clearCache, QUALITY_FORMATS, buildResolveArgs, warmFastSession };

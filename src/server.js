@@ -327,6 +327,8 @@ if (require.main === module) {
   const port = parseInt(process.env.PORT || '5173', 10);
   createServer().listen(port, '127.0.0.1', () => {
     console.log(`Desktopify (web) running at http://127.0.0.1:${port}`);
+    resolver.warmFastSession();
+    ytmusic.getYt().catch(() => {});
   });
 }
 
