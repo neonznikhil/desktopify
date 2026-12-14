@@ -139,6 +139,14 @@ test('activeLineIndex follows playback time', () => {
   assert.equal(activeLineIndex(lines, 99), 2);
 });
 
+test('resolver buildResolveArgs carries fast-fail timeouts', () => {
+  const args = resolver.buildResolveArgs('bestaudio/best', 'https://music.youtube.com/watch?v=x');
+  assert.ok(args.includes('--socket-timeout'));
+  assert.equal(args[args.indexOf('--socket-timeout') + 1], '10');
+  assert.equal(args[args.indexOf('-f') + 1], 'bestaudio/best');
+  assert.equal(args[args.length - 1], 'https://music.youtube.com/watch?v=x');
+});
+
 test('resolver quality selectors prefer audio-only formats', () => {
   for (const q of ['high', 'medium', 'low']) {
     assert.match(resolver.QUALITY_FORMATS[q], /audio/);

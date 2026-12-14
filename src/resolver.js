@@ -30,9 +30,20 @@ function candidateCommands() {
   return cmds;
 }
 
-function run(cmd, args, timeoutMs = 60000) {
+const activeChildren = new Set(); // { child, priority }
+function killBackgroundChildren() {
+  for (const entry of [...activeChildren]) {
+    if (entry.priority === 'low') {
+      try { entry.child.kill('SIGKILL'); } catch { /* already gone */ }
+    }
+  }
+}
+
+function run(cmd, args, timeoutMs = 60000, priority = 'fg') {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd.file, [...cmd.prefix, ...args], { windowsHide: true });
+    const entry = { child, priority };
+    activeChildren.add(entry);
     let out = '';
     let err = '';
     let settled = false;
@@ -46,9 +57,11 @@ function run(cmd, args, timeoutMs = 60000) {
     child.stdout.on('data', (d) => { out += d.toString(); });
     child.stderr.on('data', (d) => { err += d.toString(); });
     child.on('error', (e) => {
+      activeChildren.delete(entry);
       if (!settled) { settled = true; clearTimeout(timer); reject(e); }
     });
     child.on('close', (code) => {
+      activeChildren.delete(entry);
       if (!settled) {
         settled = true;
         clearTimeout(timer);
@@ -59,27 +72,70 @@ function run(cmd, args, timeoutMs = 60000) {
   });
 }
 
-async function withYtDlp(args, timeoutMs) {
-  let lastErr = null;
-  for (const cmd of candidateCommands()) {
-    try {
-      return await run(cmd, args, timeoutMs);
-    } catch (e) {
-      lastErr = e;
-      if (!/ENOENT|not found/i.test(e.message) && cmd.label !== 'path') {
-        // Real extraction failure on a working binary: don't spam fallbacks.
-        if (!/ENOENT/.test(e.message)) throw e;
+// Cap concurrent yt-dlp extractions: uncapped spawns (play + hover-warms +
+// rapid next clicks) compete and stretch every resolve to 30-60s. Foreground
+// (actual playback) requests jump ahead of background warm-up probes.
+const MAX_CONCURRENT_RESOLVES = 2;
+let activeResolves = 0;
+const fgQueue = [];
+const bgQueue = [];
+function acquireResolveSlot(priority = 'fg') {
+  const fgWaiting = fgQueue.length > 0;
+  if (activeResolves < MAX_CONCURRENT_RESOLVES && (priority === 'fg' || !fgWaiting)) {
+    activeResolves++;
+    return Promise.resolve();
+  }
+  if (priority === 'fg') {
+    // Foreground playback preempts background warm-up extractions: kill them
+    // so their slots free immediately instead of queueing the play request.
+    killBackgroundChildren();
+  }
+  return new Promise((resolve) => {
+    (priority === 'fg' ? fgQueue : bgQueue).push(resolve);
+  });
+}
+function releaseResolveSlot() {
+  const next = fgQueue.shift() || bgQueue.shift();
+  if (next) next();
+  else activeResolves--;
+}
+
+function buildResolveArgs(fmt, url) {
+  return [
+    '-g', '--no-warnings', '--no-playlist', '--no-check-certificates',
+    '--socket-timeout', '10', '--retries', '1', '--extractor-retries', '1',
+    '-f', fmt,
+    url,
+  ];
+}
+
+async function withYtDlp(args, timeoutMs, priority = 'fg') {
+  await acquireResolveSlot(priority);
+  try {
+    let lastErr = null;
+    for (const cmd of candidateCommands()) {
+      try {
+        return await run(cmd, args, timeoutMs, priority);
+      } catch (e) {
+        lastErr = e;
+        if (!/ENOENT|not found/i.test(e.message) && cmd.label !== 'path') {
+          // Real extraction failure on a working binary: don't spam fallbacks.
+          if (!/ENOENT/.test(e.message)) throw e;
+        }
       }
     }
+    throw lastErr || new Error('yt-dlp not found. Run scripts/fetch-ytdlp.ps1 or pip install yt-dlp.');
+  } finally {
+    releaseResolveSlot();
   }
-  throw lastErr || new Error('yt-dlp not found. Run scripts/fetch-ytdlp.ps1 or pip install yt-dlp.');
 }
 
 const urlCache = new Map(); // `${id}|${quality}` -> { url, expiresAt }
 const inFlight = new Map(); // same key -> Promise<url> (dedupe hover-warm + click)
 const CACHE_TTL_MS = 25 * 60 * 1000;
 
-async function resolveStreamUrl(videoId, quality = 'high', force = false) {
+async function resolveStreamUrl(videoId, quality = 'high', force = false, opts = {}) {
+  const priority = opts.priority === 'low' ? 'low' : 'fg';
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId || '')) throw new Error(`Invalid video id: ${videoId}`);
   const fmt = QUALITY_FORMATS[quality] || QUALITY_FORMATS.high;
   const key = `${videoId}|${quality}`;
@@ -87,11 +143,7 @@ async function resolveStreamUrl(videoId, quality = 'high', force = false) {
   if (!force && hit && hit.expiresAt > Date.now()) return hit.url;
   if (!force && inFlight.has(key)) return inFlight.get(key);
   const promise = (async () => {
-    const runResolve = (url) => withYtDlp([
-      '-g', '--no-warnings', '--no-playlist', '--no-check-certificates',
-      '-f', fmt,
-      url,
-    ]);
+    const runResolve = (url) => withYtDlp(buildResolveArgs(fmt, url), 30000, priority);
     let out;
     try {
       out = await runResolve(`https://music.youtube.com/watch?v=${videoId}`);
@@ -132,4 +184,4 @@ async function downloadInfo(videoId) {
 
 function clearCache() { urlCache.clear(); }
 
-module.exports = { resolveStreamUrl, downloadInfo, candidateCommands, clearCache, QUALITY_FORMATS };
+module.exports = { resolveStreamUrl, downloadInfo, candidateCommands, clearCache, QUALITY_FORMATS, buildResolveArgs };

@@ -111,9 +111,9 @@ function boundedRange(rangeHeader) {
   return `bytes=${start}-${start + BOUNDED_RANGE_BYTES - 1}`;
 }
 
-async function handleStream(req, res, videoId, quality, fresh = false) {
+async function handleStream(req, res, videoId, quality, fresh = false, warm = false) {
   const doFetch = async (force) => {
-    const url = await resolver.resolveStreamUrl(videoId, quality, force);
+    const url = await resolver.resolveStreamUrl(videoId, quality, force, { priority: warm ? 'low' : 'fg' });
     const headers = {};
     const range = boundedRange(req.headers.range);
     if (range) headers.Range = range;
@@ -308,7 +308,7 @@ function createServer() {
       }
       if ((m = p.match(/^\/api\/download-info\/([^/]+)$/))) return sendJson(res, 200, await resolver.downloadInfo(m[1]));
       if ((m = p.match(/^\/stream\/([^/]+)$/))) {
-        return await handleStream(req, res, m[1], url.searchParams.get('quality') || 'high', url.searchParams.get('fresh') === '1');
+        return await handleStream(req, res, m[1], url.searchParams.get('quality') || 'high', url.searchParams.get('fresh') === '1', url.searchParams.get('warm') === '1');
       }
       if ((m = p.match(/^\/download\/([^/]+)$/))) {
         return await handleDownload(req, res, m[1], url.searchParams.get('artist') || '');

@@ -543,7 +543,7 @@ function warmStream(track) {
   const key = `${track.id}|${state.settings.quality}`;
   if (warmCache.has(key)) return;
   warmCache.add(key);
-  fetch(`/stream/${track.id}?quality=${encodeURIComponent(state.settings.quality)}`, { headers: { Range: 'bytes=0-0' } })
+  fetch(`/stream/${track.id}?quality=${encodeURIComponent(state.settings.quality)}&warm=1`, { headers: { Range: 'bytes=0-0' } })
     .then((r) => r.body?.cancel())
     .catch(() => warmCache.delete(key));
 }
@@ -615,13 +615,17 @@ async function playQueueAt(list, idx, label = '', source = '') {
   state.shuffleOrder = state.shuffle && state.queue.length > 1 ? shuffledIndices(state.queue.length, idx) : null;
   await loadCurrent(true);
 }
+let loadToken = 0;
 async function loadCurrent(autoplay) {
+  const token = ++loadToken;
   let track = state.queue[state.queueIndex];
   if (!track) return;
   track = await enrichTrack(track);
+  if (token !== loadToken) return; // superseded by a newer load (rapid next clicks)
   state.queue[state.queueIndex] = track;
   state.current = track;
   state.retried = false;
+  state.errorRetries = 0;
   state.lyrics = { trackId: track.id, lines: [], plain: null, synced: false };
   audio.src = streamSrc(track);
   if (track.podcast && state.episodeProgress[track.id] > 10) state.seekOnLoad = state.episodeProgress[track.id];
@@ -631,16 +635,43 @@ async function loadCurrent(autoplay) {
   recordPlay(track);
   updateMediaSession();
   warmStream(state.queue[state.queueIndex + 1]);
+  warmStream(state.queue[state.queueIndex + 2]);
   syncChrome();
   syncPlayerInfo();
   loadLyrics(track);
   applyArtworkScheme(track);
   save();
   if (autoplay) {
+    state.pendingPlay = true;
     try { await audio.play(); }
     catch (e) {
-      if (e?.name !== 'NotAllowedError') toast(`Couldn't play "${track.title}"`, 'error');
+      if (e?.name === 'AbortError') {
+        // Superseded by a newer load or src change mid-play: the canplay
+        // handler retries once data for the current track arrives.
+        if (token !== loadToken) state.pendingPlay = false;
+      } else if (e?.name === 'NotAllowedError') {
+        state.pendingPlay = false;
+      } else {
+        state.pendingPlay = false;
+        toast(`Couldn't play "${track.title}"`, 'error');
+      }
     }
+    // Watchdog: a cold resolve can leave the element waiting forever with no
+    // error event. Reload the stream fresh if nothing arrives.
+    const armWatchdog = (delayMs) => setTimeout(() => {
+      if (token !== loadToken || !state.pendingPlay) return;
+      if (audio.readyState === 0 || (audio.currentTime || 0) < 1) {
+        console.warn(`[playback-watchdog] reloading stream for ${track.id}`);
+        // Non-fresh reload: re-requests /stream which joins the deduped
+        // in-flight resolve instead of spawning a competing extraction.
+        audio.src = streamSrc(track);
+        audio.play().catch(() => { /* canplay retry still armed */ });
+        armWatchdog(55000);
+      }
+    }, delayMs);
+    armWatchdog(45000);
+  } else {
+    state.pendingPlay = false;
   }
 }
 async function togglePlay() {
@@ -3324,18 +3355,34 @@ audio.addEventListener('ended', async () => {
   }
   await nextTrack(false);
 });
+audio.addEventListener('canplay', () => {
+  // Retry a play() that was aborted while the stream was still resolving.
+  if (state.pendingPlay && audio.paused) {
+    audio.play().catch(() => { /* watchdog / error handler will recover */ });
+  }
+});
+audio.addEventListener('playing', () => {
+  state.pendingPlay = false;
+  state.errorRetries = 0;
+});
 audio.addEventListener('error', async () => {
   const t = state.current;
   if (!t || !audio.src) return;
   const now = Date.now();
-  if (!state.retried && now - (state.lastErrorAt || 0) > 1500) {
-    state.retried = true;
+  state.errorRetries = (state.errorRetries || 0) + 1;
+  if (state.errorRetries <= 2 && now - (state.lastErrorAt || 0) > 1200) {
     state.lastErrorAt = now;
+    state.pendingPlay = true;
     audio.src = streamSrc(t, true);
-    try { await audio.play(); return; } catch { /* fall through */ }
+    try { await audio.play(); return; } catch { /* fall through to next retry/skip */ }
+    setTimeout(() => {
+      if (state.current?.id === t.id && state.pendingPlay && audio.paused) audio.play().catch(() => {});
+    }, 4000);
+    return;
   }
+  state.pendingPlay = false;
   toast(`Couldn't play "${t.title}" — stream failed. Skipping…`, 'error');
-  setTimeout(() => nextTrack(false), 600);
+  setTimeout(() => nextTrack(false), 1500);
 });
 
 /* ─────────────────────────── keyboard & media session ─────────────────────────── */
